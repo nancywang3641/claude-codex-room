@@ -120,16 +120,21 @@
         { id: 'claude-sonnet-4-6',         label: 'Sonnet 4.6(舊)' },
     ];
     // Codex CLI 走 ~/.codex/config.toml 決定預設主模型,也接受 --model 字串 hint。
-    // 清單照 ~/.codex/models_cache.json 列出來的（2026-09-28：6 系列、5.6 系列、5.5），跟 Codex App 的選單一樣。
+    // 清單照 ~/.codex/models_cache.json 列出來的（12-01：6.2 系列、6.1 系列、6 系列、5.6 系列），跟 Codex App 的選單一樣。
+    // 舊的留著標「(舊)」：選過它的住戶 label 才不會退成裸 id。Astra 照用量算得重，標出來。
     // 如果跑時報 "model not found" → 回 picker 選「預設」交給 config.toml；命令列 codex 太舊也會認不得新模型。
     const CODEX_MODELS = [
         { id: '',               label: '預設(走 ~/.codex/config.toml)⭐' },
-        { id: 'gpt-6-astra',    label: 'GPT-6 Astra' },
-        { id: 'gpt-6-sol',      label: 'GPT-6 Sol' },
-        { id: 'gpt-6-luna',     label: 'GPT-6 Luna' },
-        { id: 'gpt-5.6-sol',    label: 'GPT-5.6 Sol' },
-        { id: 'gpt-5.6-terra',  label: 'GPT-5.6 Terra' },
-        { id: 'gpt-5.6-luna',   label: 'GPT-5.6 Luna' },
+        { id: 'gpt-6.2-sol',    label: 'GPT-6.2 Sol' },
+        { id: 'gpt-6.2-astra',  label: 'GPT-6.2 Astra(吃額度)' },
+        { id: 'gpt-6.1-terra',  label: 'GPT-6.1 Terra(看圖強)' },
+        { id: 'gpt-6-luna',     label: 'GPT-6 Luna(快、便宜)' },
+        { id: 'gpt-6.1-sol',    label: 'GPT-6.1 Sol(舊)' },
+        { id: 'gpt-6-astra',    label: 'GPT-6 Astra(舊)' },
+        { id: 'gpt-6-sol',      label: 'GPT-6 Sol(舊)' },
+        { id: 'gpt-5.6-sol',    label: 'GPT-5.6 Sol(舊)' },
+        { id: 'gpt-5.6-terra',  label: 'GPT-5.6 Terra(舊)' },
+        { id: 'gpt-5.6-luna',   label: 'GPT-5.6 Luna(舊)' },
         { id: 'gpt-5.5',        label: 'GPT-5.5(10/14 退役)', until: '2026-10-14' },   // 到那天起選單不列；橋那邊同一天起改吃 config.toml 那顆
     ];
     // 帶 until 的：那天（含）以後不列
@@ -138,13 +143,14 @@
         const d = new Date(), p = n => (n < 10 ? '0' : '') + n;
         return (d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())) < m.until;
     }
-    // DeepSeek V4 系列(2026 起,V3 chat/coder/reasoner 已下架)
-    // `deepseek models` 列出來只有兩個:pro 是預設旗艦、flash 是便宜快版
-    // 空 id = 不傳 --model,讓 CodeWhale 用預設(目前 = v4-pro)
+    // DeepSeek：官方 /models 12-01 只列兩顆——v4-pro（旗艦，看不到圖）、deepseek-flash（便宜快版，本身看得到圖）。
+    // 舊名 deepseek-v4-flash 送過去會被轉成 deepseek-flash，留著給選過它的存檔。
+    // 空 id = 不指定，橋照自己的預設（目前 = v4-pro）
     const DEEPSEEK_MODELS = [
-        { id: '',                  label: 'CodeWhale 預設(v4-pro)⭐' },
+        { id: '',                  label: '預設(v4-pro)⭐' },
         { id: 'deepseek-v4-pro',   label: 'deepseek-v4-pro(強版,推理/規劃)' },
-        { id: 'deepseek-v4-flash', label: 'deepseek-v4-flash(快版,便宜)' },
+        { id: 'deepseek-flash',    label: 'deepseek-flash(快版,便宜,看得到圖)' },
+        { id: 'deepseek-v4-flash', label: 'deepseek-v4-flash(舊名,同 flash)' },
     ];
     // helper:依當前 provider 取對應的 model 清單
     function _modelsForProvider(prov) {
