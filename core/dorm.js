@@ -292,6 +292,70 @@
         }
     }
 
+    /** API 住戶登記（12-01）：先把接口送到橋（橋存設定、建他的家），橋收了才寫進房間名冊。
+     *  id＝'__new__' 是新住戶；其他是改既有的。金鑰空著＝不改（新住戶一定要填）。 */
+    async function _apiSave(form, id, name, hint, btn) {
+        const CT = _CT();
+        const b = _bridge();
+        if (!CT) return;
+        if (!b) { hint.textContent = '還沒設好連線（⚙️ 裡的網址與密鑰）'; return; }
+        const isNew = id === '__new__';
+        const fmt = form.querySelector('.dorm-in-apifmt').value === 'anthropic' ? 'anthropic' : 'openai';
+        const url = form.querySelector('.dorm-in-apiurl').value.trim();
+        const key = form.querySelector('.dorm-in-apikey').value.trim();
+        const model = form.querySelector('.dorm-in-apimodel').value.trim();
+        if (!/^https?:\/\/\S+$/.test(url)) { hint.textContent = '接口網址要 http:// 或 https:// 開頭'; return; }
+        if (!model) { hint.textContent = '要填模型名稱'; return; }
+        if (isNew && !key) { hint.textContent = '要填金鑰'; return; }
+        let rid = id;
+        if (isNew) {
+            rid = 'r_' + Date.now().toString(36);
+            if (CT.getResident(rid)) rid += Math.random().toString(36).slice(2, 5);
+        }
+        btn.disabled = true;
+        hint.textContent = '登記中…';
+        try {
+            const res = await fetch(b.base + '/v1/api-residents', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + b.key },
+                body: JSON.stringify({ id: rid, name: name, format: fmt, base_url: url, api_key: key, model: model }),
+            });
+            if (!res.ok) {
+                let msg = '';
+                try { msg = (((await res.json()) || {}).error || {}).message || ''; } catch (_) {}
+                hint.textContent = res.status === 404 ? '橋還沒重啟，重啟之後才登記得了' : (msg || '橋回了 HTTP ' + res.status);
+                btn.disabled = false;
+                return;
+            }
+        } catch (e) {
+            hint.textContent = '連不上橋';
+            btn.disabled = false;
+            return;
+        }
+        const before = isNew ? null : CT.getResident(rid);
+        const saved = CT.saveResident(isNew
+            ? { create: true, id: rid, name: name, provider: 'deepseek', api: true, apiFormat: fmt, apiUrl: url, apiModel: model }
+            : { id: rid, name: name, api: true, apiFormat: fmt, apiUrl: url, apiModel: model });
+        if (!saved) { hint.textContent = '房間名冊沒存成'; btn.disabled = false; return; }
+        if (before && before.name !== name && CT.isGroupSeated(rid)
+            && window.ChatGroup && typeof window.ChatGroup.announceRename === 'function') {
+            window.ChatGroup.announceRename(before.name, name, true);
+        }
+        if (!isNew) _syncOpenRoom(rid);
+        _editing = null;
+        _disarmDelete();
+        _render();
+    }
+    function _apiForget(id) {
+        const b = _bridge();
+        if (!b) return;
+        fetch(b.base + '/v1/api-residents', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + b.key },
+            body: JSON.stringify({ id: id, delete: true }),
+        }).catch(() => {});
+    }
+
     /** 開關某位住戶的心跳。住戶身分一起送，橋不必知道名冊（那在瀏覽器裡）。 */
     async function _hbSet(r, enabled) {
         const b = _bridge();
@@ -366,6 +430,7 @@
     function _subtitle(r, all) {
         if (r.provider === 'xiaoji') return _xjSub(r);
         if (r.provider === 'codex')    return 'Codex';
+        if (r.provider === 'deepseek' && r.api) return r.apiModel || 'API 接口';
         if (r.provider === 'deepseek') return 'DeepSeek';
         if (r.provider === 'group') {
             const CT = _CT();
@@ -526,6 +591,10 @@
         if (r.provider === 'codex') {
             return '<span class="dorm-face dorm-face-codex" data-look="' + _esc(r.id) + '"></span>';
         }
+        // API 住戶：還沒有自己的樣子，先放一個小圖示（鯨魚是蘇景明的）
+        if (r.provider === 'deepseek' && r.api) {
+            return '<span class="dorm-face dorm-face-icon" data-look="' + _esc(r.id) + '"><i class="fa-solid fa-plug"></i></span>';
+        }
         // 蘇景明：藍鯨魚（11-06 起；以前是一個灰色的西裝人小圖示）
         if (r.provider === 'deepseek') {
             const whale = _baseFaceSrc('whale');
@@ -544,12 +613,35 @@
     }
 
     /** 就地編輯列：r 為 null 代表底下那張「新住戶」 */
+    // API 住戶的接口欄位（12-01）：格式、網址、金鑰、模型。金鑰只送到橋、不留在房間，所以改的時候空著＝不改
+    function _apiFormHtml(r) {
+        const fmt = (r && r.apiFormat) || 'openai';
+        return '<div class="dorm-api">'
+            + '<select class="dorm-input dorm-in-apifmt">'
+            +   '<option value="openai"' + (fmt === 'openai' ? ' selected' : '') + '>OpenAI 格式</option>'
+            +   '<option value="anthropic"' + (fmt === 'anthropic' ? ' selected' : '') + '>Claude 格式</option>'
+            + '</select>'
+            + '<input type="url" class="dorm-input dorm-in-apiurl" placeholder="接口網址" value="' + _esc((r && r.apiUrl) || '') + '">'
+            + '<input type="password" class="dorm-input dorm-in-apikey" autocomplete="off" placeholder="' + (r ? '金鑰（空著＝不改）' : '金鑰') + '">'
+            + '<input type="text" class="dorm-input dorm-in-apimodel" placeholder="模型名稱" value="' + _esc((r && r.apiModel) || '') + '">'
+            + '</div>';
+    }
+
     function _formHtml(r) {
         const isNew = !r;
+        const apiR = !!(r && r.provider === 'deepseek' && r.api);
         const withModel = isNew || (!r.builtin && r.provider === 'claude');
-        let h = '<div class="dorm-form">';
+        let h = '<div class="dorm-form' + (apiR ? ' is-api' : '') + '">';
+        // 新住戶先挑哪一種：Claude 分身（Claude Code 跑）／API 接口（橋直接叫那個接口，有自己的資料夾）
+        if (isNew) {
+            h += '<div class="dorm-mode dorm-kind">'
+               + '<button type="button" class="dorm-kind-btn active" data-kind="claude">Claude 分身</button>'
+               + '<button type="button" class="dorm-kind-btn" data-kind="api">API 接口</button>'
+               + '</div>';
+        }
         h += '<input type="text" class="dorm-input dorm-in-name" maxlength="' + NAME_MAX
            + '" placeholder="名字" value="' + (r ? _esc(r.name) : '') + '">';
+        if (isNew || apiR) h += _apiFormHtml(r);
         if (r && r.provider === 'xiaoji') h += _xjFormHtml(r);
         if (withModel) {
             h += '<select class="dorm-input dorm-in-model">';
@@ -636,6 +728,7 @@
     }
     function _rugKind(r) {
         if (r.provider === 'codex') return 'codex';
+        if (r.provider === 'deepseek' && r.api) return 'plain';
         if (r.provider === 'deepseek') return 'deepseek';
         if (r.provider === 'xiaoji') return 'xiaoji';
         const id = String(_claudeModelId(r) || '').toLowerCase();
@@ -934,6 +1027,13 @@
             const del = form.querySelector('.dorm-del');
 
             form.addEventListener('click', (e) => e.stopPropagation());
+            form.querySelectorAll('.dorm-kind-btn').forEach(b => {
+                b.addEventListener('click', () => {
+                    form.querySelectorAll('.dorm-kind-btn').forEach(x => x.classList.toggle('active', x === b));
+                    form.classList.toggle('is-api', b.dataset.kind === 'api');
+                    hint.textContent = '';
+                });
+            });
             form.querySelectorAll('.dorm-mode-btn').forEach(b => {
                 b.addEventListener('click', () => {
                     form.querySelectorAll('.dorm-mode-btn').forEach(x => x.classList.remove('active'));
@@ -980,6 +1080,7 @@
                     nameIn.focus();
                     return;
                 }
+                if (form.classList.contains('is-api')) { _apiSave(form, id, name, hint, save); return; }
                 const modeBtn = form.querySelector('.dorm-mode-btn.active');
                 const chatOnly = !!(modeBtn && modeBtn.dataset.mode === 'chat');
                 const daily = !!(modeBtn && modeBtn.dataset.mode === 'daily');
@@ -1054,6 +1155,8 @@
                             try { if (_XJ()) await _XJ().remove(id, convs); } catch (_) {}
                         })();
                     }
+                    // API 住戶搬走：橋上那份接口設定（含金鑰）一起刪；他的家和對話留在電腦上
+                    if (removed && gone && gone.api) _apiForget(id);
                     if (removed && window.ChatGroup
                         && typeof window.ChatGroup.noteResidentRemoved === 'function') {
                         window.ChatGroup.noteResidentRemoved(id, gone ? gone.name : '', wasSeated);

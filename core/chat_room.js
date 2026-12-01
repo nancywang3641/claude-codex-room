@@ -152,8 +152,21 @@
         { id: 'deepseek-flash',    label: 'deepseek-flash(快版,便宜,看得到圖)' },
         { id: 'deepseek-v4-flash', label: 'deepseek-v4-flash(舊名,同 flash)' },
     ];
+    // API 住戶（12-01，借 deepseek 通道）：模型是新住戶登記時填的那顆，橋照他那份設定叫、不收這裡選的，
+    //   所以清單只有一列，寫他登記的模型
+    function _apiResidentOf(prov) {
+        if (prov !== 'deepseek') return null;
+        const CT = window.ClaudeTerminal;
+        try {
+            const id = CT && CT.getActiveResidentId && CT.getActiveResidentId('deepseek');
+            const r = id && CT.getResident && CT.getResident(id);
+            return r && r.api ? r : null;
+        } catch (e) { return null; }
+    }
     // helper:依當前 provider 取對應的 model 清單
     function _modelsForProvider(prov) {
+        const ar = _apiResidentOf(prov);
+        if (ar) return [{ id: '', label: (ar.apiModel || '登記的接口') + ' ⭐' }];
         if (prov === 'codex')    return CODEX_MODELS.filter(_stillOn);
         if (prov === 'deepseek') return DEEPSEEK_MODELS;
         return CLAUDE_MODELS;

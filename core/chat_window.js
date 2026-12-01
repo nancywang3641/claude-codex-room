@@ -634,10 +634,12 @@
         }
         // 阿洛的預設樣子是洛德（他自己的幽靈管家），沒有現成動圖——先畫出來，免得閃一下 Codex 機器人
         if (CP && provider === 'codex') CP.show(area, null, 'lorde');
-        // 蘇景明是藍鯨魚（11-06），一樣先畫出來，免得閃一下小螃蟹的動圖
-        if (CP && provider === 'deepseek') CP.show(area, null, 'whale');
         const CT = window.ClaudeTerminal;
         const r = (CT && typeof CT.getActiveResident === 'function') ? CT.getActiveResident(provider) : null;
+        // API 住戶（12-01）借 deepseek 通道，但鯨魚是蘇景明的：他們照 Claude 那幾位的規矩（預設小螃蟹，打扮過才換）
+        const apiR = !!(r && r.api);
+        // 蘇景明是藍鯨魚（11-06），一樣先畫出來，免得閃一下小螃蟹的動圖
+        if (CP && provider === 'deepseek' && !apiR) CP.show(area, null, 'whale');
         const b = _decorBridge();
         if (!r || !r.id || !b) return;
         try {
@@ -647,9 +649,9 @@
             const st = await res.json();
             if (seq !== _decorSeq || !st) return;
             // 打扮給 Claude 那幾位（預設小螃蟹，打扮過才接手立繪）跟阿洛（預設洛德）
-            if (CP && provider === 'claude' && st.wear && st.wear.own) CP.show(area, st.wear, 'crab');
+            if (CP && (provider === 'claude' || apiR) && st.wear && st.wear.own) CP.show(area, st.wear, 'crab');
             if (CP && provider === 'codex') CP.show(area, st.wear, 'lorde');
-            if (CP && provider === 'deepseek') CP.show(area, st.wear, 'whale');
+            if (CP && provider === 'deepseek' && !apiR) CP.show(area, st.wear, 'whale');
             if (!st.own) return;
             if (!window.RoomScene) return;
             img.src = window.RoomScene.dataUrl(st);
@@ -1162,6 +1164,7 @@
         const dl = ' data-look="' + String(r.id || '').replace(/[^\w-]/g, '') + '"';
         if (look) return '<span class="cw-mem-face"' + dl + '><img class="ccr-look" src="' + look + '" alt=""></span>';
         if (r.provider === 'codex')    return '<span class="cw-mem-face cw-mem-face-codex"' + dl + '></span>';
+        if (r.provider === 'deepseek' && r.api) return '<span class="cw-mem-face cw-mem-icon"' + dl + '><i class="fa-solid fa-plug"></i></span>';
         if (r.provider === 'deepseek') {      // 蘇景明：藍鯨魚（跟門卡同一顆，畫好之前先放小圖示，畫好會自己換）
             const whale = (D && typeof D.baseFaceSrc === 'function') ? D.baseFaceSrc('whale') : '';
             return whale ? '<span class="cw-mem-face"' + dl + '><img class="ccr-look" src="' + whale + '" alt=""></span>'

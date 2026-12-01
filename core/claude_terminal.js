@@ -343,6 +343,15 @@ ${withOthers}
             //   內建的也能設（丹就是要這個）；只聊天的不必（那條本來就沒有那段開場）
             daily: provider === 'claude' && !!r.daily && !(!builtin && r.chatOnly),
             builtin,
+            // API 住戶（12-01）：任何 API 接口的模型都能住進來。借蘇景明那條 deepseek 通道（對話存檔、群聊、醒來都現成），
+            //   橋照他的家（residents_dir/<id>）認人、用他自己那份接口設定（橋 /v1/api-residents，金鑰只存在橋那台電腦）。
+            //   這裡只留畫面要顯示的：格式、網址、模型。
+            ...(provider === 'deepseek' && !builtin && r.api ? {
+                api: true,
+                apiFormat: r.apiFormat === 'anthropic' ? 'anthropic' : 'openai',
+                apiUrl: String(r.apiUrl || '').trim().slice(0, 300),
+                apiModel: String(r.apiModel || '').trim().slice(0, 100),
+            } : {}),
         };
     }
 
@@ -397,10 +406,11 @@ ${withOthers}
         const list = ClaudeTerminal.listResidents();
         const name = String(resident.name == null ? '' : resident.name).trim();
         let next;
-        if (resident.id) {
+        if (resident.id && !resident.create) {
             const idx = list.findIndex(r => r.id === resident.id);
             if (idx < 0) return null;
             const cur = list[idx];
+            const keep = (k) => resident[k] === undefined ? cur[k] : resident[k];
             next = _normResident(cur.builtin ? {
                 id: cur.id, name: name || cur.name, provider: cur.provider, modelId: cur.modelId,
                 daily: resident.daily === undefined ? cur.daily : resident.daily,
@@ -411,10 +421,12 @@ ${withOthers}
                 modelId: resident.modelId === undefined ? cur.modelId : resident.modelId,
                 chatOnly: resident.chatOnly === undefined ? cur.chatOnly : resident.chatOnly,
                 daily: resident.daily === undefined ? cur.daily : resident.daily,
+                api: keep('api'), apiFormat: keep('apiFormat'), apiUrl: keep('apiUrl'), apiModel: keep('apiModel'),
             });
             list[idx] = next;
         } else {
-            let id = 'r_' + Date.now().toString(36);
+            // API 住戶要先在橋上登記好接口才存進名冊，呼叫端自己先產生 id 帶 create:true 進來
+            let id = resident.create && /^r_[a-z0-9]{1,20}$/.test(String(resident.id || '')) ? String(resident.id) : 'r_' + Date.now().toString(36);
             if (list.some(r => r.id === id)) id += Math.random().toString(36).slice(2, 5);
             next = _normResident({
                 id,
@@ -423,6 +435,7 @@ ${withOthers}
                 modelId: resident.modelId || '',
                 chatOnly: !!resident.chatOnly,
                 daily: !!resident.daily,
+                api: !!resident.api, apiFormat: resident.apiFormat, apiUrl: resident.apiUrl, apiModel: resident.apiModel,
             });
             list.push(next);
         }
@@ -1043,8 +1056,9 @@ ${withOthers}
         // codex（阿洛）2026-08-29 起給——他自己要的：原本借住在丹的 claude-room 而且
         // 整體唯讀，等於有房沒門牌。他家的 AGENTS.md 會被 codex 當專案指令讀到，
         // 裡面寫了開場先讀 MEMORY.md。~/.codex/memories 那份全域記憶原地不動，兩者並存。
+        // API 住戶（deepseek 通道＋api）住宿舍：橋靠這個資料夾認出是誰、用哪份接口設定
         const r = ClaudeTerminal.getResident(id);
-        if (!r || (r.provider !== 'claude' && r.provider !== 'codex')) return '';
+        if (!r || (r.provider !== 'claude' && r.provider !== 'codex' && !(r.provider === 'deepseek' && r.api))) return '';
         const cfg = _cfgRead() || {};
         const root = String(cfg.residentHome || RESIDENT_HOME_ROOT).replace(/[\/\\]+$/, '');
         return root + '/' + id;

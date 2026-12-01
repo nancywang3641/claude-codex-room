@@ -1220,7 +1220,7 @@ button.dorm-lamp:focus-visible { outline: 2px solid #e4a54b; }
     overflow: hidden;
     flex-shrink: 0;
 }
-.dorm-mode-btn {
+.dorm-mode-btn, .dorm-kind-btn {
     flex: 1;
     padding: 6px 8px;
     border: none;
@@ -1231,13 +1231,27 @@ button.dorm-lamp:focus-visible { outline: 2px solid #e4a54b; }
     cursor: pointer;
     white-space: nowrap;
 }
-.dorm-mode-btn + .dorm-mode-btn { border-left: 1px solid rgba(70, 99, 155, 0.28); }
-.dorm-mode-btn:hover { background: rgba(42, 74, 128, 0.1); }
-.dorm-mode-btn.active {
+.dorm-mode-btn + .dorm-mode-btn, .dorm-kind-btn + .dorm-kind-btn { border-left: 1px solid rgba(70, 99, 155, 0.28); }
+.dorm-mode-btn:hover, .dorm-kind-btn:hover { background: rgba(42, 74, 128, 0.1); }
+.dorm-mode-btn.active, .dorm-kind-btn.active {
     background: var(--cl-grenadine, #2a4a80);
     color: #fff;
     font-weight: 700;
 }
+
+/* ---- 新住戶的種類（12-01）：Claude 分身／API 接口 ----
+   挑 API 接口時，換成接口那幾格（格式、網址、金鑰、模型），Claude 的模型下拉和穿法藏起來；
+   已經住進來的 API 住戶改資料時一打開就是這樣。 */
+.dorm-kind { width: 100%; }
+.dorm-api {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+}
+.dorm-form:not(.is-api) .dorm-api { display: none; }
+.dorm-form.is-api .dorm-in-model,
+.dorm-form.is-api .dorm-mode:not(.dorm-kind) { display: none; }
 
 /* ---- 奧瑞亞工具：每顆各自開關（不是二選一）----
    10-01 變成七顆，一排擠不下（窄一點的畫面最後幾顆直接被切掉）：名字自己一行，
