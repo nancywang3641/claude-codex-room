@@ -2827,13 +2827,13 @@ ${withOthers}
     /**
      * 叫某一位住戶「在他自己家」做一件事，一次就好（奧瑞亞 SN 32 樓的白板值班用）。
      * 不綁他的聊天串、不帶房間的 system、不存逐字稿；模型照他自己的（鎖了用鎖的、沒鎖用他挑過的、都沒有用房間那格）。
-     * 只收 claude／codex（他們才有自己的家）；小機、蘇景明丟 NOT_RESIDENT。
+     * 收 claude／codex／deepseek（蘇景明走橋的輕量引擎、API 住戶有自己的家；12-02 起奧瑞亞書咖值班也用）；小機、群聊丟 NOT_RESIDENT。
      * opts: { onProgress, signal, taskId }；回 { reply, usage, images }（images：Codex 這回合畫的圖，沒畫就是空陣列）
      */
     ClaudeTerminal.sendAs = async function (rid, messages, opts) {
         opts = opts || {};
         const r = ClaudeTerminal.getResident(rid);
-        if (!r || (r.provider !== 'claude' && r.provider !== 'codex')) {
+        if (!r || (r.provider !== 'claude' && r.provider !== 'codex' && r.provider !== 'deepseek')) {
             throw new Error('NOT_RESIDENT:找不到這位住戶，或他沒有自己的家。');
         }
         const cfg = ClaudeTerminal.getConfig();
@@ -2850,6 +2850,7 @@ ${withOthers}
             cc_quiet: true,
         };
         if (r.provider === 'codex') body.cc_backend = 'codex';
+        if (r.provider === 'deepseek') body.cc_backend = 'deepseek';   // 蘇景明沒有 cc_cwd＝橋照他自己那份；API 住戶照下面的家認人
         const home = _residentHome(rid);
         if (home) {
             body.cc_cwd = home;
