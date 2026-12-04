@@ -14,6 +14,7 @@
     let _isOpen = false;
     let _subPanel = null;            // 當前開啟的子面板名（null = 沒開）
     let _subBack = null;             // 子面板裡又點開一層時，標題列「返回」改做這件事（setSubPanelHead 設）
+    let _subParent = null;           // 從哪一頁點進來的（「這間的設定」點紀錄、額度…）：返回回那一頁
 
     const IDENTITY_ICON = {
         claude: '🦀', codex: '🔷', deepseek: '🟢', group: '👥', xiaoji: '',
@@ -30,7 +31,7 @@
         }
         // 群聊 11-04 收掉了：只剩舊紀錄能翻（輸入列、摘要、會話那幾顆在 CSS 收起來）
         if (provider === 'group') return (icon ? icon + ' ' : '') + '舊群聊 · 只能看';
-        return (icon ? icon + ' ' : '') + (name || 'Claude') + ' 的房間';
+        return name || (provider === 'codex' ? 'Codex' : provider === 'xiaoji' ? '小機' : 'Claude');
     }
 
     /** 住戶改了名字，房間開著就順手換掉標題 */
@@ -71,7 +72,10 @@
         el.innerHTML = `
             <div class="cw-titlebar" id="cw-titlebar">
                 <button class="cw-back" id="cw-back" type="button" title="回宿舍"><i class="fa-solid fa-chevron-left"></i></button>
-                <span class="cw-identity" id="cw-identity">${_esc(_identityText('claude'))}</span>
+                <button class="cw-pill" id="cw-pill" type="button" title="這間的設定">
+                    <canvas class="cw-pill-mini" id="cw-pill-mini" width="72" height="72" title="展開房間"></canvas>
+                    <span class="cw-pill-txt"><span class="cw-identity" id="cw-identity">${_esc(_identityText('claude'))}</span><span class="cw-pill-sub" id="cw-pill-sub" hidden></span></span>
+                </button>
                 <div class="cw-toolbar">
                     <button class="cw-tool-btn" data-panel="settings"  type="button" title="設置"><i class="fa-solid fa-gear"></i></button>
                     <button class="cw-tool-btn" data-panel="spend"     type="button" title="額度"><i class="fa-solid fa-coins"></i></button>
@@ -94,30 +98,14 @@
                 </div>
                 <div class="cw-canvas-tab" id="cw-canvas-tab" style="display:none;">▾ 展開畫布</div>
                 <div class="claude-portrait-area">
-                    <div class="cw-room-bar" id="cw-room-bar" title="展開房間"><i class="fa-solid fa-chevron-down"></i></div>
                     <img id="cw-decor-img" class="cw-decor-img" alt="">
                     <img id="claude-portrait-img" class="claude-portrait-img" alt="Clawd">
                     <div id="codex-portrait-sprite" class="codex-portrait-sprite"></div>
                     <button type="button" class="cw-room-closet" id="cw-room-closet" title="衣櫃" hidden><i class="fa-solid fa-shirt"></i></button>
                     <button type="button" class="cw-room-memo" id="cw-room-memo" title="它的記憶" hidden><i class="fa-solid fa-feather-pointed"></i></button>
                     <button type="button" class="cw-room-fav" id="cw-room-fav" title="收藏" hidden><i class="fa-solid fa-star"></i></button>
-                    <div class="claude-conv-chip" id="claude-conv-chip" title="點開 Recents 多會話列表">
-                        <span class="ccc-tab" id="ccc-tab">☕</span>
-                        <span class="ccc-title" id="ccc-title">—</span>
-                        <span class="ccc-arrow">▾</span>
-                    </div>
                 </div>
                 <div class="claude-chat-stream" id="claude-chat-stream"></div>
-                <div class="claude-picker-bar" id="claude-picker-bar">
-                    <button class="claude-picker-btn" id="claude-picker-btn" type="button">
-                        <span id="claude-pick-model">Fable 5.1</span>
-                        <span class="claude-pick-sep" id="claude-pick-sep1">·</span>
-                        <span id="claude-pick-effort">🧠 medium</span>
-                        <span class="claude-pick-sep" id="claude-pick-sep2">·</span>
-                        <span id="claude-pick-endpoint">☁️ VPS</span>
-                        <span class="claude-pick-arrow">▼</span>
-                    </button>
-                </div>
                 <div class="claude-picker-popup" id="claude-picker-popup" style="display:none;"></div>
                 <div class="claude-attach-chips" id="claude-attach-chips"></div>
                 <div class="claude-stk-panel" id="claude-stk-panel" hidden></div>
@@ -132,20 +120,24 @@
                 <input type="file" id="claude-file-input" multiple style="display:none;"
                        accept="image/*,application/pdf,.txt,.md,.json,.csv,.js,.ts,.py,.html,.css,.yml,.yaml,.toml,.log">
                 <div class="cw-input-row cw-empty">
+                    <button class="cw-attach-btn cw-plus-btn" id="cw-plus-btn" type="button" title="表情、照片" aria-label="表情、照片"><i class="fa-solid fa-plus"></i></button>
+                    <div class="cw-tray" id="cw-tray" hidden>
+                        <button class="cw-tray-btn claude-stk-btn" id="claude-stk-btn" type="button"><i class="fa-regular fa-face-smile"></i><span>表情</span></button>
+                        <button class="cw-tray-btn" id="claude-attach-btn" type="button"><i class="fa-regular fa-image"></i><span>照片、檔案</span></button>
+                    </div>
                     <div class="cw-input-wrap">
                         <textarea id="cw-input" class="cw-input" placeholder="對 Claude 說點什麼..." rows="1" autocomplete="off"></textarea>
                         <button class="cw-mic-btn" id="cw-mic-btn" type="button" title="按住說話"><i class="fa-solid fa-microphone"></i></button>
                     </div>
-                    <button class="cw-attach-btn claude-stk-btn" id="claude-stk-btn" type="button" title="表情包"><i class="fa-regular fa-face-smile"></i></button>
-                    <button class="cw-attach-btn" id="claude-attach-btn" type="button" title="附加檔案"><i class="fa-solid fa-paperclip"></i></button>
                     <button class="cw-attach-btn cw-reply-btn" id="cw-reply-btn" type="button" title="讓他回"><i class="fa-solid fa-wand-magic-sparkles"></i><span class="cw-held-n" id="cw-held-n" hidden>0</span></button>
                     <button class="cw-send-btn" id="cw-send-btn" type="button"><i class="fa-solid fa-paper-plane"></i></button>
                 </div>
             </div>
             <div class="cw-subpanel" id="cw-subpanel" style="display:none;">
                 <div class="cw-subpanel-head">
-                    <button class="cw-subpanel-close" id="cw-subpanel-close" type="button"><i class="fa-solid fa-chevron-left"></i> 返回</button>
+                    <button class="cw-subpanel-close" id="cw-subpanel-close" type="button" title="返回" aria-label="返回"><i class="fa-solid fa-chevron-left"></i></button>
                     <span class="cw-subpanel-title" id="cw-subpanel-title"></span>
+                    <span class="cw-subpanel-pad" aria-hidden="true"></span>
                 </div>
                 <div class="cw-subpanel-body" id="cw-subpanel-body"></div>
             </div>`;
@@ -156,7 +148,15 @@
         el.querySelector('#cw-subpanel-close').addEventListener('click', () => {
             // 子面板自己開了一層（紀錄點開的單頁）：返回先退那一層，不整個關掉
             if (_subBack) { const f = _subBack; f(); return; }
+            // 從「這間的設定」點進來的（紀錄、額度…）：返回回到設定那頁，不是直接回聊天
+            if (_subParent) { const p = _subParent; ChatWindow.openSubPanel(p); return; }
             ChatWindow.closeSubPanel();
+        });
+        // 名牌：點了換頁到「這間的設定」（宿舍頁、舊群聊只是標題）。名牌裡那格縮小的房間：點了把房間展開
+        el.querySelector('#cw-pill').addEventListener('click', (e) => {
+            if (e.target.closest('#cw-pill-mini') && el.classList.contains('cw-room-mini')) { _setRoomCollapsed(false); return; }
+            if (_view !== 'room' || _provider === 'group') return;
+            ChatWindow.openSubPanel('room');
         });
         el.querySelectorAll('.cw-tool-btn').forEach(b => {
             b.addEventListener('click', () => {
@@ -177,9 +177,6 @@
         if (memo) memo.addEventListener('click', (e) => { e.stopPropagation(); ChatWindow.openSubPanel('xiaoji_memory'); });
         const fav = el.querySelector('#cw-room-fav');
         if (fav) fav.addEventListener('click', (e) => { e.stopPropagation(); ChatWindow.openSubPanel('collection'); });
-
-        const chip = el.querySelector('#claude-conv-chip');
-        if (chip) chip.addEventListener('click', () => ChatWindow.openSubPanel('recents'));
 
         if (window.ChatCanvas && typeof window.ChatCanvas.mount === 'function') {
             window.ChatCanvas.mount(el.querySelector('#cw-canvas'), el.querySelector('#cw-canvas-tab'));
@@ -438,6 +435,19 @@
                 _pickFiles(named);
             });
         }
+        // ＋：表情、照片收在它升起來的那一小排。點了裡面那顆先收起來，再做那顆原本的事；按到外面也收
+        const plusBtn = el.querySelector('#cw-plus-btn');
+        const tray = el.querySelector('#cw-tray');
+        if (plusBtn && tray) {
+            const setTray = (on) => { tray.hidden = !on; plusBtn.classList.toggle('on', !!on); };
+            plusBtn.onclick = (e) => { e.stopPropagation(); setTray(tray.hidden); };
+            tray.addEventListener('click', () => setTray(false));
+            document.addEventListener('pointerdown', (e) => {
+                if (tray.hidden) return;
+                if (tray.contains(e.target) || plusBtn.contains(e.target)) return;
+                setTray(false);
+            }, true);
+        }
         // 😺 表情包框：按一下開、再按一下收；按到框以外的地方也收
         const stkBtn = el.querySelector('#claude-stk-btn');
         const stkPanel = el.querySelector('#claude-stk-panel');
@@ -680,22 +690,57 @@
         return parseFloat(getComputedStyle(body).getPropertyValue('--cw-bar-h')) || 56;
     }
 
-    /** 立繪縮進橫幅左邊要挪多少、縮多少：量現在看得到的那一個（動圖／打扮過與洛德的畫布／Codex 角色表） */
-    function _measureMini(area, barH) {
-        const el = ['.cw-clawd-canvas', '.codex-portrait-sprite', '.claude-portrait-img']
-            .map(s => area.querySelector(s)).find(n => n && n.offsetWidth > 0);
-        if (!el) return;
-        // 動圖那組（assets/claude/*.svg）四周空白多、螃蟹畫在框中心往下 30% 的地方：框放大一點、往上補回來。
-        // 程式畫的（打扮過的螃蟹、洛德、小機的身體）人站在畫布偏下一點
-        const isImg = el.tagName === 'IMG';
-        const box = isImg ? 84 : 64;
-        const h = el.offsetHeight || box;
-        const s = Math.min(1, box / h);
-        const dy = (isImg ? 0.30 : 0.13) * h * s;
-        // 例外：JS 量出來的位移只能經 CSS 變數傳（永不 inline style 那條允許的那種）
-        area.style.setProperty('--cw-mini-x', (34 - (el.offsetLeft + el.offsetWidth / 2)) + 'px');
-        area.style.setProperty('--cw-mini-y', (barH / 2 + 2 - dy - (el.offsetTop + h / 2)) + 'px');
-        area.style.setProperty('--cw-mini-s', String(s));
+    /** 名牌左邊那格縮小的房間：收起來那一下照現在的房間畫一張（房間圖＋立繪各畫一次，不是一直更新）。
+     *  立繪三種：動圖 img、打扮過的畫布、Codex 角色表（background-position 選格），都對準它站的地方 */
+    function _paintMini(area) {
+        const cv = _winEl && _winEl.querySelector('#cw-pill-mini');
+        if (!cv || !area) return;
+        const ctx = cv.getContext('2d');
+        if (!ctx) return;
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        const A = area.getBoundingClientRect();
+        const fig = ['.cw-clawd-canvas', '.codex-portrait-sprite', '.claude-portrait-img']
+            .map(sel => area.querySelector(sel)).find(n => n && n.offsetWidth > 0);
+        const F = fig ? fig.getBoundingClientRect() : { left: A.left + A.width / 2 - 40, top: A.top + A.height / 2 - 40, width: 80, height: 80 };
+        // 取景：以立繪中心為中心、比立繪大一點的正方形
+        const side = Math.max(F.width, F.height) * 1.25 || 80;
+        const cx = F.left + F.width / 2 - A.left, cy = F.top + F.height / 2 - A.top;
+        const k = W / side, ox = cx - side / 2, oy = cy - side / 2;
+        // 房間圖：自己布置過的那張，不然是窗框 CSS 上那張共用圖（照 cover 鋪法換算）
+        const decor = area.querySelector('.cw-decor-img');
+        const drawCover = (img) => {
+            const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+            if (!iw || !ih) return;
+            const sc = Math.max(A.width / iw, A.height / ih);
+            const dw = iw * sc, dh = ih * sc, dx = (A.width - dw) / 2, dy = (A.height - dh) / 2;
+            try { ctx.drawImage(img, (dx - ox) * k, (dy - oy) * k, dw * k, dh * k); } catch (_) {}
+        };
+        if (decor && decor.offsetWidth > 0 && decor.complete) drawCover(decor);
+        else {
+            const m = /url\(["']?([^"')]+)["']?\)/.exec(getComputedStyle(area).backgroundImage || '');
+            if (m) { const im = new Image(); im.onload = () => { drawCover(im); paintFig(); }; im.src = m[1]; }
+        }
+        function paintFig() {
+            if (!fig) return;
+            const x = (F.left - A.left - ox) * k, y = (F.top - A.top - oy) * k, w = F.width * k, h = F.height * k;
+            try {
+                if (fig.tagName === 'IMG' || fig.tagName === 'CANVAS') ctx.drawImage(fig, x, y, w, h);
+                else {
+                    // Codex 角色表：照現在那一格的 background-position 切出來
+                    const cs = getComputedStyle(fig), mm = /url\(["']?([^"')]+)["']?\)/.exec(cs.backgroundImage || '');
+                    if (!mm) return;
+                    const im = new Image();
+                    im.onload = () => {
+                        const bs = cs.backgroundSize.split(' ').map(parseFloat), bp = cs.backgroundPosition.split(' ').map(parseFloat);
+                        const sx = im.naturalWidth / (bs[0] || im.naturalWidth), sy = im.naturalHeight / (bs[1] || bs[0] * im.naturalHeight / im.naturalWidth || im.naturalHeight);
+                        try { ctx.drawImage(im, -bp[0] * sx, -bp[1] * sy, F.width * sx, F.height * sy, x, y, w, h); } catch (_) {}
+                    };
+                    im.src = mm[1];
+                }
+            } catch (_) {}
+        }
+        if (decor && decor.offsetWidth > 0) paintFig();
     }
 
     function _setRoomCollapsed(on) {
@@ -704,14 +749,15 @@
         on = !!on;
         if (body.classList.contains('cw-room-collapsed') === on) return;
         if (on && !_foldable()) return;
-        if (!_foldable()) { body.classList.remove('cw-room-collapsed'); return; }   // 視窗拉寬了：沒有留白可補
+        if (!_foldable()) { body.classList.remove('cw-room-collapsed'); _winEl.classList.remove('cw-room-mini'); return; }   // 視窗拉寬了：沒有留白可補
         const area = body.querySelector('.claude-portrait-area');
         const stream = body.querySelector('#claude-chat-stream');
         const barH = _barH(body);
         const shift = area ? area.offsetHeight - barH : 0;   // 聊天區上方留白差這麼多
         const st = stream ? stream.scrollTop : 0;
-        if (on && area) _measureMini(area, barH);
+        if (on && area) _paintMini(area);
         body.classList.toggle('cw-room-collapsed', on);
+        _winEl.classList.toggle('cw-room-mini', on);   // 頂上名牌在窗那層，不在 body 裡
         if (stream) stream.scrollTop = on ? Math.max(0, st - shift) : st + shift;
     }
     ChatWindow.setRoomCollapsed = _setRoomCollapsed;
@@ -725,19 +771,26 @@
             input.addEventListener('focus', () => _setRoomCollapsed(true));
             input.addEventListener('pointerdown', () => _setRoomCollapsed(true));   // 焦點本來就在框裡時，再點不會有 focus
         }
-        if (area) area.addEventListener('click', (e) => {
-            if (!body || !body.classList.contains('cw-room-collapsed')) return;
-            if (e.target.closest('.claude-conv-chip')) return;   // 小卡照舊開會話清單
-            _setRoomCollapsed(false);
-        });
         if (!stream) return;
         // 只認她自己的手勢（滾輪往上、手指往下拖＝看舊的）；程式捲到底、重畫歷史那種不算
-        let wheelUp = 0, touchY = null;
+        let wheelUp = 0, wheelDown = 0, touchY = null;
+        const atBottom = () => stream.scrollHeight - stream.scrollTop - stream.clientHeight < 24;
+        const backDown = () => {
+            if (!body || !body.classList.contains('cw-room-collapsed')) return;
+            if (input && document.activeElement === input) return;   // 在打字：房間別跳出來擠鍵盤
+            if (atBottom()) _setRoomCollapsed(false);
+        };
         stream.addEventListener('wheel', (e) => {
-            if (e.deltaY >= 0) { wheelUp = 0; return; }
+            if (e.deltaY >= 0) {
+                wheelUp = 0; wheelDown += e.deltaY;
+                if (wheelDown > 60) { wheelDown = 0; backDown(); }
+                return;
+            }
+            wheelDown = 0;
             wheelUp -= e.deltaY;
             if (wheelUp > 60) { wheelUp = 0; _setRoomCollapsed(true); }
         }, { passive: true });
+        stream.addEventListener('touchend', () => { touchY = null; backDown(); }, { passive: true });
         stream.addEventListener('touchstart', (e) => {
             touchY = (e.touches && e.touches[0]) ? e.touches[0].clientY : null;
         }, { passive: true });
@@ -750,6 +803,7 @@
     async function _loadRoom(provider) {
         const cwBody = _winEl && _winEl.querySelector('#cw-body');
         if (cwBody) cwBody.classList.remove('cw-room-collapsed');   // 進房一律先展開
+        if (_winEl) _winEl.classList.remove('cw-room-mini');
         _syncInputEmpty();
         // 衣櫃鈕：只有會打扮的住戶（Claude 住戶、阿洛）
         const closet = _winEl && _winEl.querySelector('#cw-room-closet');
@@ -1246,6 +1300,95 @@
         body.appendChild(wrap);
     }
 
+    // ── ⚙ 這間的設定（點頂上名牌換頁進來）──
+    //   這間在用：模型 ›、想多久（Claude 才有）、講什麼語言 ›、連線 ›；其他：紀錄、額度、留言板、設置（點了換頁，返回回這頁）。
+    //   選了什麼都交給 chat_room.js 的 VoidClaudeRoom.pick 存（跟以前底下那條選單同一份設定）
+    function _renderRoomPanel(body) {
+        const R = window.VoidClaudeRoom;
+        const st = (R && typeof R.pickerState === 'function') ? R.pickerState() : null;
+        const name = (_winEl.querySelector('#cw-identity') || {}).textContent || '';
+        ChatWindow.setSubPanelHead(name);
+        const chev = '<i class="fa-solid fa-chevron-right cw-rs-chev"></i>';
+        const row = (key, icon, label, val, note) => '<button type="button" class="cw-rs-row" data-k="' + key + '">'
+            + '<span class="cw-rs-ic"><i class="' + icon + '"></i></span>'
+            + '<span class="cw-rs-nm">' + _esc(label) + (note ? '<small>' + _esc(note) + '</small>' : '') + '</span>'
+            + (val ? '<span class="cw-rs-val">' + _esc(val) + '</span>' : '') + chev + '</button>';
+        let html = '<div class="cw-rs">';
+        if (st && st.hasModel) {
+            html += '<div class="cw-rs-gt">這間在用</div><div class="cw-rs-grp">'
+                + row('model', 'fa-solid fa-microchip', '模型', st.modelName, st.locked ? '這位住戶固定用這顆' : '');
+            if (st.hasEffort) {
+                const i = Math.max(0, st.efforts.findIndex(e => e.id === st.curEffort));
+                html += '<div class="cw-rs-seg-row"><div class="cw-rs-seg-hd"><span>想多久</span><small>' + _esc((st.efforts[i] || {}).label || '') + '</small></div>'
+                    + '<div class="cw-rs-seg" style="--n:' + st.efforts.length + ';--i:' + i + '"><span class="cw-rs-pill"></span>'
+                    + st.efforts.map((e, j) => '<button type="button" data-eff="' + _esc(e.id) + '"' + (j === i ? ' class="on"' : '') + '>' + _esc(e.short) + '</button>').join('')
+                    + '</div></div>';
+            }
+            if (st.hasLang) html += row('lang', 'fa-solid fa-globe', '講什麼語言', st.langLabel || '中文');
+            html += row('preset', 'fa-solid fa-wifi', '連線', st.presetLabel) + '</div>';
+        }
+        html += '<div class="cw-rs-gt">其他</div><div class="cw-rs-grp">'
+            + row('notebook', 'fa-solid fa-book-bookmark', '紀錄', '', '他寫下來的事、你們聊過什麼')
+            + row('spend', 'fa-solid fa-coins', '額度', '')
+            + row('board', 'fa-solid fa-note-sticky', '留言板', '')
+            + row('settings', 'fa-solid fa-gear', '設置', '')
+            + '</div></div>';
+        body.innerHTML = html;
+        body.querySelectorAll('.cw-rs-row').forEach(b => b.addEventListener('click', () => {
+            const k = b.dataset.k;
+            if (k === 'model' || k === 'lang' || k === 'preset') return _renderPickPage(body, k);
+            ChatWindow.openSubPanel(k, { parent: 'room' });
+        }));
+        body.querySelectorAll('[data-eff]').forEach(b => b.addEventListener('click', () => {
+            if (R && R.pick) R.pick('effort', b.dataset.eff);
+            const seg = b.closest('.cw-rs-seg'), btns = [...seg.querySelectorAll('button')], i = btns.indexOf(b);
+            seg.style.setProperty('--i', i);   // 例外：選到第幾格只能經 CSS 變數傳給滑塊
+            btns.forEach(x => x.classList.toggle('on', x === b));
+            const s2 = R && R.pickerState ? R.pickerState() : null;
+            const sm = seg.parentElement.querySelector('.cw-rs-seg-hd small');
+            if (sm && s2) sm.textContent = ((s2.efforts.find(e => e.id === s2.curEffort) || {}).label) || '';
+        }));
+    }
+    /** 第三層：模型（現在的＋「舊版本」再一頁）／語言／連線。選了就存、回上一頁 */
+    function _renderPickPage(body, kind, showOld) {
+        const R = window.VoidClaudeRoom;
+        const st = R && R.pickerState ? R.pickerState() : null;
+        if (!st) return;
+        const back = () => (kind === 'model' && showOld) ? _renderPickPage(body, 'model', false) : _renderRoomPanel(body);
+        ChatWindow.setSubPanelHead(kind === 'model' ? (showOld ? '舊版本' : '模型') : kind === 'lang' ? '講什麼語言' : '連線', back);
+        const ck = '<i class="fa-solid fa-check cw-rs-ck"></i>';
+        // 「GPT-6.2 Astra(吃額度)」這種：括號裡的寫成第二行小字
+        const split = (label) => { const m = /^(.*?)[(（](.+)[)）]\s*$/.exec(label); return m ? [m[1], m[2]] : [label, '']; };
+        let items = [], cur = '';
+        if (kind === 'model') { items = st.models.filter(m => !!m.old === !!showOld); cur = st.curModel; }
+        else if (kind === 'lang') { items = st.langs; cur = st.curLang; }
+        else { items = st.presets; cur = st.curPreset; }
+        let html = '<div class="cw-rs">';
+        if (kind === 'model' && st.locked) {
+            html += '<div class="cw-rs-grp"><div class="cw-rs-row cw-rs-fixed"><span class="cw-rs-nm">' + _esc(st.modelLabel) + '<small>這位住戶固定用這顆，在宿舍門卡上換</small></span></div></div></div>';
+            body.innerHTML = html;
+            return;
+        }
+        html += (kind === 'model' && !showOld ? '<div class="cw-rs-gt">現在的</div>' : '') + '<div class="cw-rs-grp">'
+            + items.map(it => { const [nm, note] = split(it.label); return '<button type="button" class="cw-rs-row cw-rs-opt' + (it.id === cur ? ' on' : '') + '" data-id="' + _esc(it.id) + '"><span class="cw-rs-nm">' + _esc(nm) + (note ? '<small>' + _esc(note) + '</small>' : '') + '</span>' + ck + '</button>'; }).join('')
+            + '</div>';
+        if (kind === 'model' && !showOld) {
+            const olds = st.models.filter(m => m.old);
+            const curOld = olds.find(m => m.id === st.curModel);
+            if (olds.length) html += '<div class="cw-rs-grp cw-rs-gap"><button type="button" class="cw-rs-row" data-old="1"><span class="cw-rs-nm">舊版本<small>' + olds.length + ' 顆，選過的住戶照用</small></span>'
+                + (curOld ? '<span class="cw-rs-val">' + _esc(split(curOld.label)[0]) + '</span>' : '') + '<i class="fa-solid fa-chevron-right cw-rs-chev"></i></button></div>';
+        }
+        if (kind === 'preset') html += '<p class="cw-rs-note">要新增或改連線，在「設置」裡。</p>';
+        html += '</div>';
+        body.innerHTML = html;
+        body.querySelectorAll('.cw-rs-opt').forEach(b => b.addEventListener('click', () => {
+            if (R && R.pick) R.pick(kind, b.dataset.id);
+            back();
+        }));
+        const old = body.querySelector('[data-old]');
+        if (old) old.addEventListener('click', () => _renderPickPage(body, 'model', true));
+    }
+
     // 共用：套用 provider（identity/class/display/靜音/載房間）—— open(浮窗) 與 mountInside(嵌入) 都走這
     async function _applyProvider(provider) {
         provider = (provider === 'codex' || provider === 'deepseek' || provider === 'group' || provider === 'xiaoji') ? provider : 'claude';
@@ -1397,6 +1540,7 @@
         spend: '額度', board: '留言板', recents: '會話', games: '遊戲室',
         xiaoji_train: '培養室', xiaoji_box: '404 寄來的箱子',
         wardrobe: '衣櫃', notebook: '紀錄', xiaoji_memory: '它的記憶', collection: '收藏',
+        room: '這間的設定',
     };
 
     // 培養室正在考試的話先停掉：換到別的子頁、關子頁、整個窗關掉，考試都不該在背後繼續叫模型
@@ -1405,11 +1549,13 @@
         try { if (window.RoomCollection && typeof window.RoomCollection.stop === 'function') window.RoomCollection.stop(); } catch (_) {}   // 收藏那頁在播的語音也停
     }
 
-    ChatWindow.openSubPanel = function (name) {
+    /** opts.parent：從哪一頁點進來（返回回那一頁，不是回聊天） */
+    ChatWindow.openSubPanel = function (name, opts) {
         if (!_winEl) return;
         _stopXiaojiExam();
         _subPanel = name;
         _subBack = null;
+        _subParent = (opts && opts.parent) || null;
         const sp = _winEl.querySelector('#cw-subpanel');
         const title = _winEl.querySelector('#cw-subpanel-title');
         const body = _winEl.querySelector('#cw-subpanel-body');
@@ -1452,6 +1598,8 @@
             else body.innerHTML = '<div class="cw-sub-missing">紀錄模組未載入</div>';
         } else if (name === 'settings') {
             _renderSettingsPanel(body);
+        } else if (name === 'room') {
+            _renderRoomPanel(body);
         } else if (name === 'recents') {
             if (_provider === 'group') {
                 if (title) title.textContent = '群聊';
@@ -1461,6 +1609,7 @@
             }
         }
         sp.style.display = 'flex';
+        _winEl.classList.add('cw-sub-open');   // 房間頁的頂列浮在最上面：子頁開著時收起來，不然疊在子頁頂上
     };
 
     /** 子面板裡點開一層：標題換成那一層的，「返回」退回上一層（onBack）。不給 onBack＝回到子面板本身的標題 */
@@ -1475,7 +1624,9 @@
         _stopXiaojiExam();
         _subPanel = null;
         _subBack = null;
+        _subParent = null;
         if (!_winEl) return;
+        _winEl.classList.remove('cw-sub-open');
         const sp = _winEl.querySelector('#cw-subpanel');
         if (sp) sp.style.display = 'none';
     };

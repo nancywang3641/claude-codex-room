@@ -1505,17 +1505,178 @@
 #aurelia-chat-window .claude-voice-text[hidden],
 #aurelia-chat-window .claude-voice-note[hidden] { display: none; }
 
-/* ── 📱 手機：房間收成小橫幅（A 捲簾版；chat_window.js 的 _setRoomCollapsed 切 .cw-room-collapsed）──
- * 房間是蓋在聊天上面的一層：聊天從橫幅底下開始、上面墊一段房間高度的留白。
- * 收放只動房間的 clip-path、立繪與小卡的 translate／scale、橫幅 opacity；聊天區只在切換那一下換留白（排一次版）。
- * 群聊沒有房間圖，不套。 */
-#aurelia-chat-window .cw-room-bar { display: none; }
+/* ═══════════════════════════════════════════════════════════════════
+ * 房間頁：沒有一條頂列（12-04 改版，小樣 my-tavern-extension/參考資料/DORM_CHAT_LAB.html）
+ *   返回圓鈕＋白底名牌直接浮在房間圖上；名牌在整個窗的正中間（三欄 44｜1fr｜44）。
+ *   名牌第一行名字、第二行模型（chat_room.js 的 _updateClaudePickerLabel 寫），點了換頁到「這間的設定」。
+ *   設置／額度／留言板／紀錄這排鈕跟關閉鈕在房間頁收起來（設置那頁點進去才有；關宿舍在走廊那層）。
+ *   宿舍走廊、舊群聊照舊用原本那條頂列。
+ * ═══════════════════════════════════════════════════════════════════ */
+#aurelia-chat-window .cw-pill {
+    /* 平常（宿舍頁、舊群聊）：就是原本那行標題 */
+    flex: 1; min-width: 0; display: flex; align-items: center;
+    padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default;
+}
+#aurelia-chat-window .cw-pill-txt { display: block; min-width: 0; }
+#aurelia-chat-window .cw-pill-sub,
+#aurelia-chat-window .cw-pill-mini { display: none; }
+
+#aurelia-chat-window:not(.cw-view-dorm):not(.cw-group) .cw-titlebar {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 6;
+    display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px;
+    padding: 10px; background: transparent;
+    transition: background-color 0.3s ease;
+}
+#aurelia-chat-window.cw-sub-open:not(.cw-view-dorm) .cw-titlebar { display: none; }
+#aurelia-chat-window:not(.cw-view-dorm):not(.cw-group) .cw-toolbar,
+#aurelia-chat-window:not(.cw-view-dorm):not(.cw-group) .cw-close { display: none; }
+/* 返回：44 的白色圓鈕（子頁那顆同一個樣子、同一個位置） */
+#aurelia-chat-window:not(.cw-view-dorm):not(.cw-group) .cw-back,
+#aurelia-chat-window .cw-subpanel-close {
+    grid-column: 1;
+    width: 44px; height: 44px; margin: 0; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid rgba(42, 74, 128, 0.12); border-radius: 50%;
+    background: rgba(255, 255, 255, 0.94); color: #1f3a68;
+    font-size: 16px; cursor: pointer;
+    box-shadow: 0 2px 10px rgba(31, 58, 104, 0.16);
+}
+#aurelia-chat-window:not(.cw-view-dorm):not(.cw-group) .cw-back:hover,
+#aurelia-chat-window .cw-subpanel-close:hover { background: #ffffff; color: #1f3a68; }
+#aurelia-chat-window:not(.cw-view-dorm):not(.cw-group) .cw-back:active,
+#aurelia-chat-window .cw-subpanel-close:active { scale: 0.92; }
+#aurelia-chat-window .cw-subpanel-close i { font-size: 16px; margin: 0; }
+/* 名牌：跟返回鈕一樣 44 高、兩行字置中，左右留白一樣 */
+#aurelia-chat-window:not(.cw-view-dorm):not(.cw-group) .cw-pill {
+    grid-column: 2; justify-self: center; flex: none; max-width: 100%;
+    height: 44px; padding: 0 16px;
+    border: 1px solid rgba(42, 74, 128, 0.12); border-radius: 22px;
+    background: rgba(255, 255, 255, 0.94); color: #1f3a68;
+    box-shadow: 0 2px 10px rgba(31, 58, 104, 0.16);
+    cursor: pointer;
+    transition: padding 0.32s cubic-bezier(.22, 1, .36, 1);
+}
+#aurelia-chat-window:not(.cw-view-dorm):not(.cw-group) .cw-pill:active { scale: 0.97; }
+#aurelia-chat-window:not(.cw-view-dorm):not(.cw-group) .cw-pill-txt {
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+    padding-top: 1px; transition: padding 0.32s cubic-bezier(.22, 1, .36, 1);
+}
+#aurelia-chat-window:not(.cw-view-dorm):not(.cw-group) .cw-identity {
+    flex: none; font-size: 15px; line-height: 18px; font-weight: 700; color: #1f3a68;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#aurelia-chat-window:not(.cw-view-dorm):not(.cw-group) .cw-pill-sub {
+    display: block; font-size: 12px; line-height: 15px; color: #4d5a78; white-space: nowrap;
+}
+#aurelia-chat-window .cw-pill-sub[hidden] { display: none !important; }
+/* 房間收起來：名牌左邊多一格縮小的房間（_paintMini 收起那一下畫的），字在那格右邊那塊正中間 */
+#aurelia-chat-window:not(.cw-view-dorm):not(.cw-group) .cw-pill-mini {
+    display: block; flex-shrink: 0;
+    width: 0; height: 36px; border-radius: 18px;
+    opacity: 0; transform: scale(0.3);
+    box-shadow: inset 0 0 0 1px rgba(185, 146, 79, 0.5);
+    transition: width 0.32s cubic-bezier(.22, 1, .36, 1), opacity 0.2s, transform 0.36s cubic-bezier(.34, 1.35, .64, 1);
+}
+#aurelia-chat-window.cw-room-mini:not(.cw-view-dorm):not(.cw-group) .cw-pill { padding-left: 4px; }
+#aurelia-chat-window.cw-room-mini:not(.cw-view-dorm):not(.cw-group) .cw-pill-mini { width: 36px; opacity: 1; transform: none; cursor: pointer; }
+#aurelia-chat-window.cw-room-mini:not(.cw-view-dorm):not(.cw-group) .cw-pill-txt { padding-left: 16px; }
+/* 收起來時頂上墊一層跟聊天區同色的淡底，字不會直接壓在泡泡上 */
+#aurelia-chat-window.cw-room-mini:not(.cw-view-dorm):not(.cw-group) .cw-titlebar {
+    background: linear-gradient(var(--cl-cream-light, #f5f8fc) 62%, rgba(245, 248, 252, 0));
+    padding-bottom: 18px;
+}
+/* 房間圖頂到窗的最上面：聊天區不用再讓出一條頂列的高度（電腦上房間是窗裡上面那一段） */
+
+/* ── 子頁頂列：同一顆返回圓鈕、標題在正中間（每個子頁共用；裡面再點一層用 setSubPanelHead 換標題） ── */
+#aurelia-chat-window .cw-subpanel-head,
+#aurelia-chat-window.cw-codex .cw-subpanel-head,
+#aurelia-chat-window.cw-deepseek .cw-subpanel-head {
+    display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px;
+    padding: 10px; background: var(--cl-cream-light, #f5f8fc);
+    border-bottom: 1px solid rgba(42, 74, 128, 0.10);
+}
+#aurelia-chat-window .cw-subpanel-title {
+    grid-column: 2; text-align: center; font-size: 16px; color: #1f3a68;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* ── 這間的設定（_renderRoomPanel／_renderPickPage）：iOS 設定頁那種分組列表 ── */
+#aurelia-chat-window .cw-rs { padding: 14px 14px 28px; color: #1f3a68; }
+#aurelia-chat-window .cw-rs-gt { font-size: 12px; color: #4d5a78; margin: 16px 6px 6px; }
+#aurelia-chat-window .cw-rs-gt:first-child { margin-top: 2px; }
+#aurelia-chat-window .cw-rs-grp { background: #ffffff; border: 1px solid rgba(42, 74, 128, 0.14); border-radius: 14px; overflow: hidden; }
+#aurelia-chat-window .cw-rs-gap { margin-top: 14px; }
+#aurelia-chat-window .cw-rs-row {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 14px;
+    border: 0; background: transparent; color: #1f3a68; font: inherit; text-align: left; cursor: pointer;
+}
+#aurelia-chat-window .cw-rs-row + .cw-rs-row,
+#aurelia-chat-window .cw-rs-row + .cw-rs-seg-row,
+#aurelia-chat-window .cw-rs-seg-row + .cw-rs-row { border-top: 1px solid rgba(42, 74, 128, 0.12); }
+#aurelia-chat-window .cw-rs-row:active { background: #f1f4fa; }
+#aurelia-chat-window .cw-rs-fixed { cursor: default; }
+#aurelia-chat-window .cw-rs-ic { width: 30px; height: 30px; flex-shrink: 0; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: #eef2fa; color: #2a4a80; font-size: 14px; }
+#aurelia-chat-window .cw-rs-nm { flex: 1; min-width: 0; font-size: 15px; }
+#aurelia-chat-window .cw-rs-nm small { display: block; font-size: 12px; color: #4d5a78; margin-top: 2px; }
+#aurelia-chat-window .cw-rs-val { font-size: 14px; color: #4d5a78; white-space: nowrap; }
+#aurelia-chat-window .cw-rs-chev { font-size: 12px; color: #7d88a3; }
+#aurelia-chat-window .cw-rs-ck { font-size: 15px; color: #2a4a80; opacity: 0; }
+#aurelia-chat-window .cw-rs-opt.on .cw-rs-ck { opacity: 1; }
+#aurelia-chat-window .cw-rs-opt.on .cw-rs-nm { font-weight: 700; }
+#aurelia-chat-window .cw-rs-note { font-size: 12px; color: #4d5a78; margin: 10px 6px 0; line-height: 1.55; }
+#aurelia-chat-window .cw-rs-seg-row { padding: 12px 14px 14px; }
+#aurelia-chat-window .cw-rs-seg-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 15px; margin-bottom: 10px; }
+#aurelia-chat-window .cw-rs-seg-hd small { font-size: 12px; color: #4d5a78; text-align: right; }
+#aurelia-chat-window .cw-rs-seg {
+    position: relative; display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr));
+    padding: 3px; border-radius: 10px; background: #eef1f7;
+}
+#aurelia-chat-window .cw-rs-seg button {
+    position: relative; z-index: 1; height: 38px; border: 0; border-radius: 8px; background: transparent;
+    font: inherit; font-size: 13px; color: #4d5a78; cursor: pointer; padding: 0;
+}
+#aurelia-chat-window .cw-rs-seg button.on { color: #ffffff; font-weight: 700; }
+#aurelia-chat-window .cw-rs-pill {
+    position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n, 6));
+    border-radius: 8px; background: #2a4a80;
+    transform: translateX(calc(var(--i, 0) * 100%));
+    transition: transform 0.28s cubic-bezier(.34, 1.35, .64, 1);
+}
+
+/* ── 輸入列：左邊「＋」，表情、照片收在它升起來的那一小排 ── */
+#aurelia-chat-window .cw-plus-btn i { transition: transform 0.28s cubic-bezier(.34, 1.35, .64, 1); }
+#aurelia-chat-window .cw-plus-btn.on i { transform: rotate(45deg); }
+#aurelia-chat-window .cw-tray {
+    position: absolute; left: 10px; bottom: calc(100% + 8px); z-index: 20;
+    display: flex; gap: 8px; padding: 8px; border-radius: 14px;
+    background: #ffffff; border: 1px solid rgba(185, 146, 79, 0.5);
+    box-shadow: 0 10px 24px rgba(31, 58, 104, 0.18);
+    transform-origin: 22px 100%;
+    animation: cwTrayUp 0.28s cubic-bezier(.34, 1.35, .64, 1);
+}
+#aurelia-chat-window .cw-tray[hidden] { display: none; }
+@keyframes cwTrayUp { from { opacity: 0; transform: translateY(8px) scale(0.85); } to { opacity: 1; transform: none; } }
+#aurelia-chat-window .cw-tray-btn {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    min-width: 72px; min-height: 60px; padding: 8px 6px; border: 0; border-radius: 10px;
+    background: #f3f5fa; color: #1f3a68; font: inherit; font-size: 12px; cursor: pointer;
+}
+#aurelia-chat-window .cw-tray-btn i { font-size: 19px; color: #46639b; }
+#aurelia-chat-window .cw-tray-btn:active { scale: 0.94; }
+@media (prefers-reduced-motion: reduce) {
+    #aurelia-chat-window .cw-tray { animation: none; }
+    #aurelia-chat-window .cw-pill, #aurelia-chat-window .cw-pill-mini, #aurelia-chat-window .cw-pill-txt, #aurelia-chat-window .cw-rs-pill { transition: none; }
+}
+
+/* ── 📱 手機：房間只佔上面一小段（12-04 砍半），點輸入框、往上翻舊對話就收進名牌；捲回最底或點名牌那格展開 ──
+ * 房間是蓋在聊天上面的一層：聊天從頂列底下開始、上面墊一段房間高度的留白。
+ * 收放只動房間的 clip-path 跟名牌；聊天區只在切換那一下換留白（排一次版），chat_window.js 補捲動距離。群聊沒有房間圖，不套。 */
 @media (max-width: 600px) {
     #aurelia-chat-window .cw-body {
-        --cw-room-h: clamp(150px, 30vh, 230px);
-        --cw-bar-h: 56px;
-        --cw-fold-d: 360ms;
-        --cw-fold-ease: cubic-bezier(.2, .8, .2, 1);
+        --cw-room-h: clamp(120px, 17vh, 140px);
+        --cw-bar-h: 64px;
+        --cw-fold-d: 340ms;
+        --cw-fold-ease: cubic-bezier(.22, 1, .36, 1);
     }
     #aurelia-chat-window .cw-body:not(.cw-body-group) .claude-portrait-area {
         position: absolute;
@@ -1524,64 +1685,19 @@
         flex: none;
         z-index: 3;
         clip-path: inset(0 0 0 0);
-        transition: clip-path var(--cw-fold-d) var(--cw-fold-ease);
+        transition: clip-path var(--cw-fold-d) var(--cw-fold-ease), opacity var(--cw-fold-d) ease;
     }
+    /* 頂列底下那段（聊天區從那裡往下）鋪跟聊天區一樣的底：房間收起來時，窗框的深藍才不會從名牌底下露出一條 */
+    #aurelia-chat-window .cw-body:not(.cw-body-group) { background: var(--cl-cream, #f4f6fb); }
     #aurelia-chat-window .cw-body:not(.cw-body-group) .claude-chat-stream {
         margin-top: var(--cw-bar-h);
         padding-top: calc(var(--cw-room-h) - var(--cw-bar-h) + 12px);
     }
     #aurelia-chat-window .cw-body.cw-room-collapsed:not(.cw-body-group) .claude-chat-stream { padding-top: 12px; }
     #aurelia-chat-window .cw-body.cw-room-collapsed:not(.cw-body-group) .claude-portrait-area {
-        clip-path: inset(0 0 calc(var(--cw-room-h) - var(--cw-bar-h)) 0);
-        cursor: pointer;
-    }
-
-    /* 橫幅：房間捲到剩一條時才淡進來，蓋住房間圖；小螃蟹與會話小卡疊在它上面 */
-    #aurelia-chat-window .cw-room-bar {
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-        position: absolute;
-        top: 0; left: 0; right: 0;
-        height: var(--cw-bar-h);
-        padding: 0 16px;
-        z-index: 1;
-        background: linear-gradient(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.14)), #1e3554;
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
-        color: rgba(244, 239, 227, 0.85);
-        font-size: 14px;
+        clip-path: inset(0 0 100% 0);
         opacity: 0;
         pointer-events: none;
-        transition: opacity calc(var(--cw-fold-d) * 0.6) ease;
-    }
-    #aurelia-chat-window.cw-codex .cw-room-bar { background-color: #0e1c2e; }
-    #aurelia-chat-window.cw-deepseek .cw-room-bar { background-color: #14241a; }
-    #aurelia-chat-window .cw-room-collapsed .cw-room-bar {
-        opacity: 1;
-        transition-delay: calc(var(--cw-fold-d) * 0.5);
-    }
-
-    /* 立繪縮進橫幅左邊：位移與縮放由 _measureMini 量好放在 --cw-mini-*。
-       用 translate／scale 這兩個屬性，不碰原本漂浮動畫在用的 transform */
-    #aurelia-chat-window .claude-portrait-img,
-    #aurelia-chat-window .codex-portrait-sprite,
-    #aurelia-chat-window .cw-clawd-canvas {
-        transition: translate var(--cw-fold-d) var(--cw-fold-ease), scale var(--cw-fold-d) var(--cw-fold-ease);
-    }
-    #aurelia-chat-window .cw-room-collapsed .claude-portrait-img,
-    #aurelia-chat-window .cw-room-collapsed .codex-portrait-sprite,
-    #aurelia-chat-window .cw-room-collapsed .cw-clawd-canvas {
-        z-index: 2;
-        translate: var(--cw-mini-x, 0) var(--cw-mini-y, 0);
-        scale: var(--cw-mini-s, 1);
-    }
-
-    /* 會話小卡挪到小螃蟹右邊、橫幅正中（原本在左上 10px） */
-    #aurelia-chat-window .claude-conv-chip {
-        transition: translate var(--cw-fold-d) var(--cw-fold-ease), background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-    }
-    #aurelia-chat-window .cw-room-collapsed .claude-conv-chip {
-        translate: 58px calc(var(--cw-bar-h) / 2 - 22px);
     }
 }
 
@@ -1593,4 +1709,9 @@
 #aurelia-chat-window.cw-group .cw-tool-compact,
 #aurelia-chat-window.cw-group .cw-tool-btn[data-panel="recents"] {
     display: none !important;
+}
+
+/* iPhone 的 Safari 聚焦字小於 16px 的輸入框會整頁放大：觸控裝置上輸入框一律 16px */
+@media (pointer: coarse) {
+    #aurelia-chat-window .cw-input { font-size: 16px; }
 }

@@ -282,6 +282,85 @@
         if (ep) ep.textContent = _shortEndpointLabel(cfg);
         // backend 選單一律顯示（Anthropic 直連分支已於 2026-05-24 移除）
         if (bk) bk.style.display = '';
+        // 頂上名牌第二行（chat_window.js 的 #cw-pill-sub）：只寫模型；講外語時後面帶語言。小機、群聊不寫
+        // 🚨 名牌在聊天窗的頂列、不在 #cw-body 裡：_el 只找 body 裡面，這裡要從整個窗找
+        const sub = document.querySelector('#aurelia-chat-window #cw-pill-sub');
+        if (sub) {
+            const st = _pickerState();
+            sub.textContent = st.hasModel ? (st.modelName + (st.langLabel ? '・' + st.langLabel : '')) : '';
+            sub.hidden = !sub.textContent;
+        }
+    }
+
+    // ── 這間在用什麼（給「這間的設定」那頁畫；chat_window.js 的 _renderRoomPanel）──
+    //   模型分「現在的」跟「舊版本」：CLAUDE／CODEX 清單裡 label 帶「(舊」或「退役」的算舊的
+    const EFFORT_SHORT = { off: '不想', low: '少', medium: '自動', high: '多', xhigh: '深', max: '全力' };
+    const EFFORT_NOTE = { off: '不思考', low: '簡單的跳過不想', medium: '自動判斷要不要想', high: '多數都想一下', xhigh: '想深一點', max: '不留餘地' };
+    function _pickerState() {
+        const cfg = _getClaudeRoomCfg() || {};
+        const prov = _provider();
+        const hasModel = prov === 'claude' || prov === 'codex' || prov === 'deepseek';
+        const locked = hasModel ? _lockedModel() : '';
+        const models = hasModel ? _modelsForProvider(prov).map(m => ({ id: m.id, label: m.label.replace(' ⭐', '').replace('⭐', ''), old: /\(舊|退役/.test(m.label) })) : [];
+        const curModel = hasModel ? (locked || _residentPick() || _getProviderModel(cfg, prov)) : '';
+        const CT = window.ClaudeTerminal;
+        const r = (CT && typeof CT.getActiveResident === 'function' && prov !== 'group') ? CT.getActiveResident(prov) : null;
+        const F = window.OS_VN_FOREIGN;
+        const langs = [{ id: 'zh', label: '中文' }].concat(((F && F.LANGS) || [['en', '英文'], ['ja', '日文'], ['ko', '韓文']]).map(([k, v]) => ({ id: k, label: v })));
+        const curLang = (r && cfg.residentLang && cfg.residentLang[r.id]) || 'zh';
+        const presets = (cfg.presets || []).map(p => ({ id: p.id, label: (p.name || p.id) + (p.url ? '' : '（未設定）') }));
+        const curPreset = cfg.activePresetId || (presets[0] && presets[0].id) || '';
+        return {
+            prov, hasModel, locked: !!locked, models, curModel,
+            modelLabel: hasModel ? _modelLabel(curModel, prov) : '',
+            modelName: hasModel ? _modelLabel(curModel, prov).replace(/\s*[(（][^()（）]*[)）]\s*$/, '') : '',   // 名牌上不帶「(舊)」這種括號
+            hasEffort: prov === 'claude',
+            efforts: CLAUDE_EFFORTS.map(e => ({ id: e.id, short: EFFORT_SHORT[e.id] || e.id, label: EFFORT_NOTE[e.id] || e.label })),
+            curEffort: cfg.inlineEffort || 'medium',
+            hasLang: !!r, langs, curLang,
+            langLabel: curLang !== 'zh' ? ((langs.find(l => l.id === curLang) || {}).label || curLang) : '',
+            presets, curPreset,
+            presetLabel: ((presets.find(p => p.id === curPreset) || {}).label) || '沒設定',
+        };
+    }
+    function _pickPreset(id) {
+        const c = _getClaudeRoomCfg(); if (!c) return;
+        c.activePresetId = id;
+        _saveClaudeRoomCfg(c);   // sid 已經 per-preset 存了，切過去自動取對應 sid（不用清也不會混）
+        _updateClaudePickerLabel();
+    }
+    function _pickModel(id) {
+        const c = _getClaudeRoomCfg(); if (!c) return;
+        const prov = _provider();
+        if (_lockedModel()) return;   // 門卡鎖了模型的住戶不給換
+        // Claude 住戶各記各的：在誰的房間選就只換誰
+        const CT = window.ClaudeTerminal;
+        const r = (prov === 'claude' && CT && typeof CT.getActiveResident === 'function') ? CT.getActiveResident('claude') : null;
+        if (r && !r.modelId) {
+            c.residentModels = Object.assign({}, c.residentModels || {});
+            c.residentModels[r.id] = id;
+        } else {
+            _setProviderModel(c, prov, id);
+        }
+        _saveClaudeRoomCfg(c);
+        _updateClaudePickerLabel();
+        // 醒來也換成這顆（橋的心跳設定）
+        if (CT && typeof CT.syncWakeModels === 'function') CT.syncWakeModels();
+    }
+    function _pickEffort(id) {
+        const c = _getClaudeRoomCfg(); if (!c) return;
+        c.inlineEffort = id; _saveClaudeRoomCfg(c);
+        _updateClaudePickerLabel();
+    }
+    function _pickLang(id) {
+        const CT = window.ClaudeTerminal;
+        const r = (CT && typeof CT.getActiveResident === 'function') ? CT.getActiveResident(_provider()) : null;
+        if (!r) return;
+        const c = _getClaudeRoomCfg(); if (!c) return;
+        c.residentLang = Object.assign({}, c.residentLang || {});
+        if (id === 'zh') delete c.residentLang[r.id]; else c.residentLang[r.id] = id;
+        _saveClaudeRoomCfg(c);
+        _updateClaudePickerLabel();
     }
 
     /** popup 內容生成 + 展開 */
@@ -340,41 +419,10 @@
         popup.style.display = 'block';
 
         // 綁項目點擊
-        popup.querySelectorAll('[data-preset]').forEach(el => el.onclick = () => {
-            const c = _getClaudeRoomCfg();
-            c.activePresetId = el.dataset.preset;
-            _saveClaudeRoomCfg(c);
-            // sid 已經 per-preset 存了，切過去自動取對應 sid（不用清也不會混）
-            _updateClaudePickerLabel(); _openClaudePickerPopup();
-        });
-        popup.querySelectorAll('[data-model]').forEach(el => el.onclick = () => {
-            const c = _getClaudeRoomCfg();
-            // Claude 住戶各記各的：在誰的房間選就只換誰（沒鎖模型的才走到這裡，鎖了的整排不給選）
-            const CT = window.ClaudeTerminal;
-            const r = (prov === 'claude' && CT && typeof CT.getActiveResident === 'function') ? CT.getActiveResident('claude') : null;
-            if (r && !r.modelId) {
-                c.residentModels = Object.assign({}, c.residentModels || {});
-                c.residentModels[r.id] = el.dataset.model;
-            } else {
-                _setProviderModel(c, prov, el.dataset.model);
-            }
-            _saveClaudeRoomCfg(c);
-            _updateClaudePickerLabel(); _openClaudePickerPopup();
-            // 醒來也換成這顆（橋的心跳設定）
-            if (CT && typeof CT.syncWakeModels === 'function') CT.syncWakeModels();
-        });
-        popup.querySelectorAll('[data-effort]').forEach(el => el.onclick = () => {
-            const c = _getClaudeRoomCfg(); c.inlineEffort = el.dataset.effort; _saveClaudeRoomCfg(c);
-            _updateClaudePickerLabel(); _openClaudePickerPopup();
-        });
-        popup.querySelectorAll('[data-lang]').forEach(el => el.onclick = () => {
-            if (!_lr) return;
-            const c = _getClaudeRoomCfg();
-            c.residentLang = Object.assign({}, c.residentLang || {});
-            if (el.dataset.lang === 'zh') delete c.residentLang[_lr.id]; else c.residentLang[_lr.id] = el.dataset.lang;
-            _saveClaudeRoomCfg(c);
-            _updateClaudePickerLabel(); _openClaudePickerPopup();
-        });
+        popup.querySelectorAll('[data-preset]').forEach(el => el.onclick = () => { _pickPreset(el.dataset.preset); _openClaudePickerPopup(); });
+        popup.querySelectorAll('[data-model]').forEach(el => el.onclick = () => { _pickModel(el.dataset.model); _openClaudePickerPopup(); });
+        popup.querySelectorAll('[data-effort]').forEach(el => el.onclick = () => { _pickEffort(el.dataset.effort); _openClaudePickerPopup(); });
+        popup.querySelectorAll('[data-lang]').forEach(el => el.onclick = () => { _pickLang(el.dataset.lang); _openClaudePickerPopup(); });
     }
 
     function _closeClaudePickerPopup() {
@@ -2816,6 +2864,13 @@
     VoidClaudeRoom.updatePickerLabel = _updateClaudePickerLabel;
     VoidClaudeRoom.openPicker        = _openClaudePickerPopup;
     VoidClaudeRoom.closePicker       = _closeClaudePickerPopup;
+    VoidClaudeRoom.pickerState       = _pickerState;
+    VoidClaudeRoom.pick              = function (kind, id) {
+        if (kind === 'model') _pickModel(id);
+        else if (kind === 'effort') _pickEffort(id);
+        else if (kind === 'lang') _pickLang(id);
+        else if (kind === 'preset') _pickPreset(id);
+    };
     VoidClaudeRoom.setPortraitState  = _setClaudePortraitState;
     VoidClaudeRoom.renderBubble      = _renderClaudeBubble;
     VoidClaudeRoom.renderReply       = _renderClaudeReply;
