@@ -1456,8 +1456,12 @@
         return true;
     }
 
-    // 🫧 泡泡一顆一顆出來（她從三個小樣挑的第一個：點點等一下，再冒出一顆）
-    const DOTS_HTML = '<i></i><i></i><i></i>';
+    // 🫧 泡泡一顆一顆出來：先放一顆「等他開口」的泡泡，寫完一段就在它前面冒出一顆。
+    //    等待的樣子＝奧瑞亞全站共用的準星（AureliaSeek，奧瑞亞 core/aurelia_seek.js）；沒載到奧瑞亞時退回三個點。
+    function _dotsHtml() {
+        const S = (window.parent || window).AureliaSeek || window.AureliaSeek;
+        return S ? S.html('tiny', { px: 18 }) : '<i></i><i></i><i></i>';
+    }
 
     // 🌐 住戶講外語時一段話是「原文 (中文翻譯)」：翻譯拆出來放下面一行小字（奧瑞亞的 OS_VN_FOREIGN.splitTail；
     //    只拆前面不是中文、括號裡是中文的，中文的（笑）不動）。沒有奧瑞亞就照原樣一行。
@@ -2569,7 +2573,7 @@
                 // 🫧 寫到一半的那段不畫（會露出 ** 跟 -）：先放一顆點點，寫完一段就在點點前面冒出一顆
                 _streamDotsEl = document.createElement('div');
                 _streamDotsEl.className = 'claude-bubble from-claude claude-bubble-dots ccrb-bubble';
-                _streamDotsEl.innerHTML = DOTS_HTML;
+                _streamDotsEl.innerHTML = _dotsHtml();
                 streamWrap.appendChild(_streamDotsEl);
                 stream.appendChild(streamWrap);
                 _revealer = _createBubbleRevealer(streamWrap, _streamDotsEl, (seg) => {
@@ -2900,7 +2904,7 @@
         return got;
     };
     VoidClaudeRoom.voiceWhy = _voiceWhy;
-    VoidClaudeRoom.DOTS_HTML          = DOTS_HTML;
+    Object.defineProperty(VoidClaudeRoom, 'DOTS_HTML', { get: _dotsHtml, configurable: true });   // 群聊借：每次拿當下那份
     VoidClaudeRoom.renderUserSticker  = _renderUserSticker;   // 群聊她送的表情包也畫成圖
     VoidClaudeRoom.toolDoingLabel     = _toolDoingLabel;
     VoidClaudeRoom.paintLiveTools     = _paintLiveTools;   // 群聊借：還在跑那輪的工具摺疊盒
