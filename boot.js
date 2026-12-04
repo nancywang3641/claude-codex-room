@@ -10,6 +10,7 @@
 //   ② 酒館助手把腳本丟進沙盒 <iframe> 跑，裸 document 指向 iframe 自己 → 浮球會掛不到主頁面。
 //      偵測到「自己不在主頁面、parent 才是」→ 把 index.js 以 module script 注入主頁面執行。
 //   ③ 換 commit 重跑時，舊 webview 沒被銷毀（TauriTavern 常見）→ 偵測 base 變更就強制重載主頁面。
+//      奧瑞亞控制台「有新版」一起換時（主頁面掛 __AURELIA_SWAPPING__）不重載，交給它存好再重載。
 // ============================================================
 try {
     const base = new URL('.', import.meta.url).href.replace(/\/+$/, '');
@@ -30,6 +31,10 @@ try {
     const prev = W.__CCR_BOOTSTRAPPED__;
     if (prev === base) {
         console.log('[claude-codex-room boot] 同一版本已在執行，略過');
+    } else if (prev && W.__AURELIA_SWAPPING__) {
+        // 奧瑞亞控制台「有新版」正在一起換奧瑞亞和房間的號碼：它會等酒館把新號碼存好再自己重載。
+        //   這裡先重載的話可能比存檔早，重開後又跑回舊號碼。
+        console.log('[claude-codex-room boot] 奧瑞亞正在換版，等它存好再重載');
     } else if (prev) {
         // 換了 commit，但主頁面沒被銷毀 → 直接重注入會出現兩份浮窗，改強制重載（只會觸發一次）
         console.log('[claude-codex-room boot] 偵測到版本變更 → 強制重載主頁面套用新版');
