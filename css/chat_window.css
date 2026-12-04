@@ -1663,6 +1663,10 @@
 }
 #aurelia-chat-window .cw-tray-btn i { font-size: 19px; color: #46639b; }
 #aurelia-chat-window .cw-tray-btn:active { scale: 0.94; }
+/* 滑鼠指著哪顆的淡底（chat_window.js 用奧瑞亞 AUI.mochi 滑過去）：疊在按鈕上面淡淡一層，按鈕本身有底色，放底下會被蓋住 */
+#aurelia-chat-window .cw-tray-hov { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; border-radius: 10px;
+    background: rgba(47, 95, 196, 0.10); pointer-events: none; opacity: 0; transition: opacity .15s; }
+#aurelia-chat-window .cw-tray-hov.on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
     #aurelia-chat-window .cw-tray { animation: none; }
     #aurelia-chat-window .cw-pill, #aurelia-chat-window .cw-pill-mini, #aurelia-chat-window .cw-pill-txt, #aurelia-chat-window .cw-rs-pill { transition: none; }

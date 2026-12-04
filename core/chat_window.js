@@ -442,6 +442,24 @@
             const setTray = (on) => { tray.hidden = !on; plusBtn.classList.toggle('on', !!on); };
             plusBtn.onclick = (e) => { e.stopPropagation(); setTray(tray.hidden); };
             tray.addEventListener('click', () => setTray(false));
+            // 🍡 滑鼠在這排上移動：一塊淡底跟著滑到指著的那顆，滑的途中順方向拉長、到了平滑收住（借奧瑞亞的 AUI.mochi；沒載到奧瑞亞就不加）
+            const mochi = ((window.parent || window).AUI || window.AUI || {}).mochi;
+            if (mochi) {
+                const hov = document.createElement('span');
+                hov.className = 'cw-tray-hov';
+                tray.insertBefore(hov, tray.firstChild);
+                const sl = mochi(hov, 'x');
+                let shown = false;
+                tray.addEventListener('pointerover', (e) => {
+                    if (e.pointerType !== 'mouse') return;
+                    const b = e.target.closest && e.target.closest('.cw-tray-btn');
+                    if (!b) return;
+                    hov.style.top = b.offsetTop + 'px'; hov.style.height = b.offsetHeight + 'px';
+                    sl.go(b.offsetLeft, b.offsetWidth, !shown);
+                    shown = true; hov.classList.add('on');
+                });
+                tray.addEventListener('pointerleave', () => { hov.classList.remove('on'); shown = false; });
+            }
             document.addEventListener('pointerdown', (e) => {
                 if (tray.hidden) return;
                 if (tray.contains(e.target) || plusBtn.contains(e.target)) return;
