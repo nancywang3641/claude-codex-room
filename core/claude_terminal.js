@@ -338,7 +338,9 @@ ${withOthers}
             // 不是錢（訂閱吃掉了）而是三萬多 token 的 context。
             // 只有自訂的 Claude 分身能設 —— 內建那幾位要留著工具幹活
             //（丹要寫留言板、要動手做事），拔掉他們的工具等於把功能砍了。
-            chatOnly: !builtin && provider === 'claude' && !!r.chatOnly,
+            // API 住戶也能設，意思不同：不叫橋附房間近況、留言板近況（_quietRes）。
+            //   小模型會把那兩段說明當成這輪的任務，只回布置房間的標籤、不回話。
+            chatOnly: !builtin && (provider === 'claude' || (provider === 'deepseek' && !!r.api)) && !!r.chatOnly,
             // 「日常」= 工具全留著，只把 Claude Code 那段「你是軟體工程助手」的開場換成住戶版（橋的 prompts/room_daily.md）。
             //   內建的也能設（丹就是要這個）；只聊天的不必（那條本來就沒有那段開場）
             daily: provider === 'claude' && !!r.daily && !(!builtin && r.chatOnly),
@@ -1591,8 +1593,12 @@ ${withOthers}
         const P = ctx.provider;
         const sys = P === 'codex' ? CODEX_ROOM_SYSTEM_PROMPT : P === 'deepseek' ? DEEPSEEK_ROOM_SYSTEM_PROMPT : CLAUDE_ROOM_SYSTEM_PROMPT;
         const r = ClaudeTerminal.getResident(ctx.rid) || {};
-        return br + '.' + _hashStr(sys + '|' + (r.daily ? 'daily' : '') + '|' + (r.chatOnly ? 'chat' : ''));
+        return br + '.' + _hashStr(sys + '|' + (r.daily ? 'daily' : '') + '|' + (_bareRes(r) ? 'chat' : ''));
     }
+    /** Claude 分身的只聊天＝走 SDK 近裸模式（不帶 Claude Code 工具與系統指令） */
+    function _bareRes(r) { return !!(r && r.chatOnly && r.provider === 'claude'); }
+    /** API 住戶的只聊天＝不叫橋附房間、留言板近況（橋那邊照舊給檔案工具、記憶） */
+    function _quietRes(r) { return !!(r && r.chatOnly && r.api); }
     /** 同一位、同一頁，但不釘哪一串（改的不是開著那串時用：釘著別串的話，清單推上橋會把「開著哪串」報成它） */
     function _ridCtx(ctx) { return Object.assign({}, ctx, { convId: null }); }
     /** 改那一串的 meta，不動「最後動過」的時間（不然清單順序會亂跳） */
@@ -1664,7 +1670,7 @@ ${withOthers}
         if (P === 'deepseek') body.cc_backend = 'deepseek';
         const home = _residentHome(ctx.rid);
         if (home) { body.cc_cwd = home; if (P === 'codex') body.cc_sandbox = 'workspace-write'; }
-        if (me.chatOnly) { body.use_sdk = true; body.bare = true; }
+        if (_bareRes(me)) { body.use_sdk = true; body.bare = true; }
         if (me.daily) body.cc_opening = 'daily';
         const r = await _ccBridgePost(cfg, body, null, null, null);
         _inCtx(_ridCtx(ctx), () => _patchConv(ctx.convId, { packedAt: Date.now() }));
@@ -2253,13 +2259,15 @@ ${withOthers}
         // 設成「只聊天」的分身,在他自己的房間裡也一樣走近裸 SDK ——
         // 不然同一位住戶在群聊裡沒工作服、進房間又穿回去,那就不是同一個人了。
         const _selfRes = ClaudeTerminal.getResident(ctx.rid);
-        if (_selfRes && _selfRes.chatOnly) { body.use_sdk = true; body.bare = true; }
+        if (_bareRes(_selfRes)) { body.use_sdk = true; body.bare = true; }
         // 「日常」穿法：工具照帶，開場換成住戶版（橋認 cc_opening）。群聊那條帶同一個值，桌上跟房間裡是同一個人
         if (_selfRes && _selfRes.daily) body.cc_opening = 'daily';
         // 留言板：橋每輪附板子近況給他、回完替他執行 <board_…> 標籤。住戶互叫不經這裡，不帶。
-        if (_selfRes && _selfRes.name) { body.cc_board = true; body.cc_board_name = String(_selfRes.name); }
+        //   只聊天的 API 住戶不帶（房間那條同），橋就不附那兩段
+        const _quiet = _quietRes(_selfRes);
+        if (_selfRes && _selfRes.name && !_quiet) { body.cc_board = true; body.cc_board_name = String(_selfRes.name); }
         // 他的房間：橋附房間近況、回完替他執行 <room_…> 標籤。房間用名冊 id 認，改名不會不見。
-        if (_selfRes && _selfRes.id) body.cc_room_id = String(_selfRes.id);
+        if (_selfRes && _selfRes.id && !_quiet) body.cc_room_id = String(_selfRes.id);
         // 打扮給 Claude 那幾位（小螃蟹）跟阿洛（洛德）；橋看 cc_backend 分辨是哪一種
         if (_selfRes && _selfRes.id && (P === 'claude' || P === 'codex')) body.cc_wear = true;
         if (incomingSid) body.session_id = incomingSid;
@@ -2765,19 +2773,20 @@ ${withOthers}
         // 抽出來當真正的系統指令（而不是拼成一坨文字塞進 prompt），並且卸掉
         // Claude Code 的內建工具、CLAUDE.md 與 MCP。沒設的人完全照舊走 CLI。
         if (seat && seat.daily) body.cc_opening = 'daily';   // 「日常」穿法：同私聊那條
-        if (seat && seat.chatOnly) {
+        if (_bareRes(seat)) {
             body.use_sdk = true;
             body.bare = true;
         }
+        const _quietG = _quietRes(seat);
         // 群聊這條 system 帶的是「場景」——桌上有誰、別人的發言會標講者前綴、
         // 沒話講可以回 [PASS]——不是人格。CodeWhale 那條路預設把 system 整條丟掉
         // （人格由 AGENTS.md 接手），所以得明講這份要留，否則蘇景明根本不知道
         // 自己在群聊，只會退回一對一模式一直問使用者「你人在幹嘛」。
         body.keep_system = true;
         // 留言板：同一對一那條。舊版呼叫（LP.chat 那些）沒有席位，不帶。
-        if (seat && seat.name) { body.cc_board = true; body.cc_board_name = String(seat.name); }
+        if (seat && seat.name && !_quietG) { body.cc_board = true; body.cc_board_name = String(seat.name); }
         // 房間：同一對一那條，在群聊裡也動得了自己的房間。cc_where：橋記「群聊時放的」（每件東西後面念給他聽，宿舍待修 #378）
-        if (opts.residentId) { body.cc_room_id = String(opts.residentId); body.cc_where = 'group'; }
+        if (opts.residentId && !_quietG) { body.cc_room_id = String(opts.residentId); body.cc_where = 'group'; }
         if (opts.residentId && (provider === 'claude' || provider === 'codex')) body.cc_wear = true;
         if (sid) body.session_id = sid;
         if (Array.isArray(opts.attachments) && opts.attachments.length) body.attachments = opts.attachments;

@@ -13,7 +13,9 @@
     // 門卡「穿法」那排的小問號（待修 #287 加了「日常」）
     const _AUI0 = window.AUI || (window.parent && window.parent.AUI);
     if (_AUI0 && _AUI0.registerHelp) _AUI0.registerHelp({ dorm_outfit: { title: '穿法',
-        body: '也能動手：Claude 原本那一套，開場是「你是寫程式的助手」，工具全帶。\n日常：工具全留著，只把開場那段換成「住在宿舍的住戶」。能做的事不變，聊天少一點上班感。\n只聊天：不帶工具，純聊天（只有自己新增的住戶能選）。\n換了之後，要在他的房間開一個新會話才算：開場在一串對話開頭就定下來了。' } });
+        body: '也能動手：Claude 原本那一套，開場是「你是寫程式的助手」，工具全帶。\n日常：工具全留著，只把開場那段換成「住在宿舍的住戶」。能做的事不變，聊天少一點上班感。\n只聊天：不帶工具，純聊天（只有自己新增的住戶能選）。\n換了之後，要在他的房間開一個新會話才算：開場在一串對話開頭就定下來了。' },
+        dorm_apimode: { title: '照常／只聊天',
+        body: '照常：每次跟他說話，會順便附上他房間現在的樣子、留言板最近幾則，他可以布置房間、在板上留言。\n只聊天：不附這兩段，他只看到妳說的話。小的模型（例如電腦上自己跑的）選這個，比較不會把那些說明當成要做的事。\n換了下一句就生效，不用開新會話。' } });
 
     // ---- API 小機（provider xiaoji，引擎在奧瑞亞 OS_XIAOJI）：門卡副標、編輯列要讀它的存檔 ----
     const _xj = {};
@@ -304,6 +306,8 @@
         const url = form.querySelector('.dorm-in-apiurl').value.trim();
         const key = form.querySelector('.dorm-in-apikey').value.trim();
         const model = form.querySelector('.dorm-in-apimodel').value.trim();
+        const amode = form.querySelector('.dorm-amode-btn.active');
+        const chatOnly = !!(amode && amode.dataset.amode === 'chat');
         if (!/^https?:\/\/\S+$/.test(url)) { hint.textContent = '接口網址要 http:// 或 https:// 開頭'; return; }
         if (!model) { hint.textContent = '要填模型名稱'; return; }
         if (isNew && !key) { hint.textContent = '要填金鑰'; return; }
@@ -334,8 +338,8 @@
         }
         const before = isNew ? null : CT.getResident(rid);
         const saved = CT.saveResident(isNew
-            ? { create: true, id: rid, name: name, provider: 'deepseek', api: true, apiFormat: fmt, apiUrl: url, apiModel: model }
-            : { id: rid, name: name, api: true, apiFormat: fmt, apiUrl: url, apiModel: model });
+            ? { create: true, id: rid, name: name, provider: 'deepseek', api: true, apiFormat: fmt, apiUrl: url, apiModel: model, chatOnly: chatOnly }
+            : { id: rid, name: name, api: true, apiFormat: fmt, apiUrl: url, apiModel: model, chatOnly: chatOnly });
         if (!saved) { hint.textContent = '房間名冊沒存成'; btn.disabled = false; return; }
         if (before && before.name !== name && CT.isGroupSeated(rid)
             && window.ChatGroup && typeof window.ChatGroup.announceRename === 'function') {
@@ -430,7 +434,7 @@
     function _subtitle(r, all) {
         if (r.provider === 'xiaoji') return _xjSub(r);
         if (r.provider === 'codex')    return 'Codex';
-        if (r.provider === 'deepseek' && r.api) return r.apiModel || 'API 接口';
+        if (r.provider === 'deepseek' && r.api) return (r.apiModel || 'API 接口') + (r.chatOnly ? ' · 只聊天' : '');
         if (r.provider === 'deepseek') return 'DeepSeek';
         if (r.provider === 'group') {
             const CT = _CT();
@@ -624,6 +628,17 @@
             + '<input type="url" class="dorm-input dorm-in-apiurl" placeholder="接口網址" value="' + _esc((r && r.apiUrl) || '') + '">'
             + '<input type="password" class="dorm-input dorm-in-apikey" autocomplete="off" placeholder="' + (r ? '金鑰（空著＝不改）' : '金鑰') + '">'
             + '<input type="text" class="dorm-input dorm-in-apimodel" placeholder="模型名稱" value="' + _esc((r && r.apiModel) || '') + '">'
+            + _apiModeHtml(r)
+            + '</div>';
+    }
+    // API 住戶的穿法（12-07）：照常＝每輪附房間近況、留言板近況；只聊天＝不附，他只看到妳說的話
+    function _apiModeHtml(r) {
+        const chatOn = !!(r && r.chatOnly);
+        const A = window.AUI || (window.parent && window.parent.AUI);
+        return '<div class="dorm-mode dorm-apimode">'
+            + '<button type="button" class="dorm-amode-btn' + (chatOn ? '' : ' active') + '" data-amode="all">照常</button>'
+            + '<button type="button" class="dorm-amode-btn' + (chatOn ? ' active' : '') + '" data-amode="chat">只聊天</button>'
+            + (A && A.helpBtn ? A.helpBtn('dorm_apimode') : '')
             + '</div>';
     }
 
@@ -1040,6 +1055,9 @@
                     b.classList.add('active');
                 });
             });
+            form.querySelectorAll('.dorm-amode-btn').forEach(b => b.addEventListener('click', () => {
+                form.querySelectorAll('.dorm-amode-btn').forEach(x => x.classList.toggle('active', x === b));
+            }));
             form.querySelectorAll('.dorm-xj-th').forEach(b => b.addEventListener('click', () => {
                 form.querySelectorAll('.dorm-xj-th').forEach(x => x.classList.remove('active'));
                 b.classList.add('active');
