@@ -1308,3 +1308,14 @@ button.dorm-lamp:focus-visible { outline: 2px solid #e4a54b; }
     font-weight: 900;
     margin-right: 7px;
 }
+
+/* ---- 房門登記的 Suno（12-10）：一顆鈕寫接上沒；點了紙上換成接 Suno 的流程（chat_window.js 的 ChatWindow.sunoInto，樣式在 chat_window.css 的 .cw-suno） ---- */
+.dorm-suno-btn {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+    padding: 8px 10px; border: 1px solid rgba(70, 99, 155, 0.28); background: #fdfdfc;
+    color: var(--cl-cafe-latte, #46639b); font: inherit; font-size: 13px; cursor: pointer;
+}
+.dorm-suno-btn:hover { background: #eef1f7; }
+.dorm-suno-btn i { font-size: 11px; opacity: .7; }
+.dorm-form.dorm-form-off { display: none; }
+.dorm-suno-flow .cw-rs { padding: 0 0 6px; }

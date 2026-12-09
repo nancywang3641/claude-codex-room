@@ -688,6 +688,9 @@
                    + _esc(x.label) + '</button>';
             });
             h += '</div></div>';
+            // Suno：接上之後奧瑞亞錄音室可以交給他用 Suno 錄歌（接的流程在 chat_window.js 的 ChatWindow.sunoInto）
+            h += '<div class="dorm-perm dorm-suno"><span class="dorm-perm-lab">Suno</span>'
+               + '<button type="button" class="dorm-suno-btn"><span class="dorm-suno-st">查詢中…</span><i class="fa-solid fa-chevron-right"></i></button></div>';
         }
         // 心跳的開關不放這裡 —— 這一列要按鉛筆才展得開，等於把狀態摺起來。
         // 它跟入席一樣是「一眼要看得到」的狀態，所以做成門卡上的常駐鈕（見 _wakeBtnHtml）。
@@ -1082,6 +1085,23 @@
                     hint.textContent = Object.values(perm).some(Boolean) ? '' : '全都沒勾：他用不到奧瑞亞的工具';
                 });
             });
+            // Suno：點了紙上換成接 Suno 的流程，「返回」換回登記表
+            const sunoBtn = form.querySelector('.dorm-suno-btn');
+            const CW = window.ChatWindow;
+            if (sunoBtn && CW && CW.sunoInto) {
+                const rr = (_CT() && _CT().listResidents ? _CT().listResidents() : []).find(x => x && x.id === id);
+                const who = rr ? { id: rr.id, name: rr.name || rr.id, prov: rr.provider } : null;
+                const st = sunoBtn.querySelector('.dorm-suno-st');
+                const paint = () => CW.sunoLinked(who).then(on => { if (st.isConnected) st.textContent = on == null ? '連不到橋' : on ? '已接上' : '沒接'; });
+                paint();
+                sunoBtn.addEventListener('click', () => {
+                    if (!who) return;
+                    const flow = document.createElement('div'); flow.className = 'dorm-suno-flow';
+                    form.classList.add('dorm-form-off');
+                    form.parentNode.insertBefore(flow, form.nextSibling);
+                    CW.sunoInto(flow, who, () => { if (CW.sunoStop) CW.sunoStop(); flow.remove(); form.classList.remove('dorm-form-off'); st.textContent = '查詢中…'; paint(); });
+                });
+            } else if (sunoBtn) sunoBtn.closest('.dorm-suno').remove();
             nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') save.click(); });
             nameIn.addEventListener('input', () => {
                 nameIn.classList.remove('dorm-warn');
