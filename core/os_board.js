@@ -1706,9 +1706,38 @@
         });
     }
 
+    // 掛在宿舍窗的子頁裡（#cw-subpanel-body）時，子頁本身已經有一條頂列（標題＋返回）。
+    // 蓋頁（醒來紀錄、記憶、日程表、快報設定…）的標題和返回改交給那一條，蓋頁自己那條收起來（.ob-embed），不然疊成兩條。
+    // 板子每次重畫整個換 innerHTML，所以每次 _bind 都拆掉舊的觀察器重接。觀察器只在蓋頁開關、換內容時動，不輪詢。
+    function _embedHead(container, root) {
+        if (container._obHeadObs) { try { container._obHeadObs.disconnect(); } catch (_) {} container._obHeadObs = null; }
+        const CW = window.ChatWindow;
+        if (!CW || typeof CW.setSubPanelHead !== 'function' || !container.closest('#cw-subpanel-body')) return;
+        root.classList.add('ob-embed');
+        const layers = [root.querySelector('.ob-wl-page'), root.querySelector('.ob-wl')].filter(Boolean);   // 上面那層排前面
+        let last = null;
+        const sync = () => {
+            if (!root.isConnected) { obs.disconnect(); return; }
+            const top = layers.find(el => !el.hidden);
+            const t = top && top.querySelector('.ob-wl-title');
+            const title = t ? t.textContent : '';
+            const key = top ? (top.className + '|' + title) : '';
+            if (key === last) return;
+            last = key;
+            if (!top) { CW.setSubPanelHead('', null); return; }
+            // 返回鈕在點的當下才找：蓋頁內容會重畫、data-to 也跟著換
+            CW.setSubPanelHead(title, () => { const b = top.querySelector('.ob-wl-back'); if (b) b.click(); else top.hidden = true; });
+        };
+        const obs = new MutationObserver(sync);
+        layers.forEach(el => obs.observe(el, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true }));
+        container._obHeadObs = obs;
+        sync();
+    }
+
     function _bind(container) {
         const root = container.querySelector('.ob-container');
         if (!root) return;
+        _embedHead(container, root);
         const st = _state.get(container);
         const bar = root.querySelector('.ob-bar');
         const input = root.querySelector('.ob-bar-input');

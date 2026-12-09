@@ -26,7 +26,20 @@
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     padding-bottom: 28px;
+    /* 封面（客廳）裡的工具鈕 z-index 600：讓它只在這一層裡比，蓋頁（.ob-wl z-index 7）打開時照樣蓋得住 */
+    isolation: isolate;
 }
+
+/* 掛在宿舍窗子頁裡：蓋頁的標題和返回交給子頁那條頂列（os_board.js 的 _embedHead），自己那條只留右邊的小鈕；沒有小鈕就整條收掉 */
+.ob-embed .ob-wl-head .ob-wl-back,
+.ob-embed .ob-wl-head .ob-wl-title { display: none; }
+.ob-embed .ob-wl-head {
+    justify-content: flex-end;
+    height: auto;
+    min-height: 0;
+    padding: 4px 6px;
+}
+.ob-embed .ob-wl-head:not(:has(> :not(.ob-wl-back):not(.ob-wl-title):not(.ob-wl-headpad))):not(:has(.ob-wl-headpad > *)) { display: none; }
 
 /* ---- 封面 ---- */
 .ob-cover {
