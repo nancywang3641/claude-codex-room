@@ -254,6 +254,32 @@
     flex-shrink: 0;
 }
 
+/* ── 宿舍頁的頂列（12-09）：不再是一條深藍。底色跟屋頂上的天空（dorm.css 的 .dorm-roof 漸層頂端）同一色接起來，
+ *    標題和右邊幾顆鈕做成門牌那種米色木牌（顏色照 dorm.css 的 --dm-plate／--dm-plate-bd／--dm-ink）。
+ *    窗比樓寬時兩旁露出的窗底也換成天空往地面淡下去，不露深藍。房間頁、舊群聊照舊。 ── */
+#aurelia-chat-window.cw-window.cw-view-dorm { background: linear-gradient(180deg, #9fd0e8 0, #9fd0e8 48px, #c9e6f2 45%, #eadfca 100%); }
+#aurelia-chat-window.cw-view-dorm .cw-titlebar { background: transparent; padding: 8px 10px 6px; gap: 6px; }
+#aurelia-chat-window.cw-view-dorm .cw-pill {
+    flex: 0 1 auto; margin-right: auto; gap: 6px;
+    padding: 3px 14px; color: #5a3418;
+    background: #fdf1dc; border: 2px solid #8e5a33; border-radius: 8px;
+    box-shadow: 0 2px 0 rgba(90, 52, 24, 0.35);
+}
+#aurelia-chat-window.cw-view-dorm .cw-identity { color: #5a3418; font-size: 14px; letter-spacing: 0.08em; }
+#aurelia-chat-window.cw-view-dorm .cw-toolbar { gap: 6px; }
+#aurelia-chat-window.cw-view-dorm .cw-tool-btn,
+#aurelia-chat-window.cw-view-dorm .cw-close {
+    width: 30px; height: 30px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: #6e4022; font-size: 13px;
+    background: #fdf1dc; border: 2px solid #8e5a33; border-radius: 8px;
+    box-shadow: 0 2px 0 rgba(90, 52, 24, 0.35);
+}
+#aurelia-chat-window.cw-view-dorm .cw-tool-btn:hover,
+#aurelia-chat-window.cw-view-dorm .cw-close:hover { background: #fff8ea; color: #5a3418; }
+#aurelia-chat-window.cw-view-dorm .cw-tool-btn:active,
+#aurelia-chat-window.cw-view-dorm .cw-close:active { translate: 0 1px; box-shadow: 0 1px 0 rgba(90, 52, 24, 0.35); }
+
 /* ── 視窗主體 ── */
 #aurelia-chat-window .cw-body {
     flex: 1;
