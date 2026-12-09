@@ -1461,11 +1461,22 @@
         if (_winEl.parentElement !== document.body) document.body.appendChild(_winEl);
     }
 
+    // 開關窗演出：借奧瑞亞大廳工具窗那支 PxBase.winFx（左右一串 L 型路徑＋網格長出來，關窗倒著播）。
+    //   網格和串點用宿舍樓板的木頭色（dorm.css 的 --dm-wood-lt），不用大廳的藍。
+    //   沒載到奧瑞亞、或嵌在手機殼裡（填滿容器、不是浮窗）就不演，回 null。只在「關著 → 打開」那一下演，窗裡換頁不演。
+    function _fx(dir) {
+        const PB = window.PxBase;
+        if (!_winEl || _winEl.classList.contains('cw-embedded') || !PB || typeof PB.winFx !== 'function') return null;
+        try { return Promise.resolve(PB.winFx(_winEl, dir, { tint: '207,146,88' })).catch(() => true); } catch (e) { return null; }
+    }
+
     /** 開窗並停在宿舍頁 —— 三個入口（輸入列鈕、手機浮球、斜線命令）都走這支 */
     ChatWindow.openDorm = function () {
         _ensureWindowOnScreen();
+        const was = _isOpen;
         _winEl.style.display = 'flex';
         _isOpen = true;
+        if (!was) { _winEl.style.pointerEvents = ''; _fx('in'); }
         if (window.VoidAmbient && typeof window.VoidAmbient.pauseBgm === 'function') {
             window.VoidAmbient.pauseBgm();
         }
@@ -1499,7 +1510,10 @@
             _winEl.style.left = pos.left + 'px'; _winEl.style.top = pos.top + 'px';
         }
         if (_winEl.parentElement !== document.body) document.body.appendChild(_winEl);
-        await _applyProvider(provider);
+        const was = _isOpen;
+        const p = _applyProvider(provider);   // 這支一進去就把窗顯示出來，再等載房間
+        if (!was) { _winEl.style.pointerEvents = ''; _fx('in'); }
+        await p;
     };
 
     // 🤖 嵌進手機殼容器（「AI 助手」app 用）：脫浮窗外框、加 Claude/Codex tab 列、填滿容器
@@ -1535,9 +1549,12 @@
 
     ChatWindow.close = function () {
         if (!_isOpen) return;
-        if (_winEl) _winEl.style.display = 'none';
         ChatWindow.closeSubPanel();
         _isOpen = false;
+        // 關窗倒著播完才收；播到一半又被打開（_isOpen 變回 true）就不收
+        const hide = () => { if (!_isOpen && _winEl) _winEl.style.display = 'none'; };
+        const fx = _fx('out');
+        if (fx) fx.then(hide); else hide();
         // 回大廳：恢復大廳 BGM（resumeLobbyActivity 內含 bgmEnabled 判斷）
         if (window.VoidTerminal && typeof window.VoidTerminal.resumeLobbyActivity === 'function') {
             window.VoidTerminal.resumeLobbyActivity();
