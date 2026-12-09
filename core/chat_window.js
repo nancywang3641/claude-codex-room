@@ -1349,12 +1349,20 @@
             + row('notebook', 'fa-solid fa-book-bookmark', '紀錄', '', '他寫下來的事、你們聊過什麼')
             + row('spend', 'fa-solid fa-coins', '額度', '')
             + row('board', 'fa-solid fa-note-sticky', '留言板', '')
+            + (_sunoWho() ? row('suno', 'fa-solid fa-music', 'Suno', '') : '')
             + row('settings', 'fa-solid fa-gear', '設置', '')
             + '</div></div>';
         body.innerHTML = html;
+        const sunoRow = body.querySelector('.cw-rs-row[data-k="suno"]');
+        if (sunoRow) _sunoLinked().then(on => {
+            if (on == null || !sunoRow.isConnected) return;
+            const v = document.createElement('span'); v.className = 'cw-rs-val'; v.textContent = on ? '已接上' : '沒接';
+            sunoRow.insertBefore(v, sunoRow.querySelector('.cw-rs-chev'));
+        });
         body.querySelectorAll('.cw-rs-row').forEach(b => b.addEventListener('click', () => {
             const k = b.dataset.k;
             if (k === 'model' || k === 'lang' || k === 'preset') return _renderPickPage(body, k);
+            if (k === 'suno') return _renderSunoPage(body);
             ChatWindow.openSubPanel(k, { parent: 'room' });
         }));
         body.querySelectorAll('[data-eff]').forEach(b => b.addEventListener('click', () => {
@@ -1405,6 +1413,117 @@
         }));
         const old = body.querySelector('[data-old]');
         if (old) old.addEventListener('click', () => _renderPickPage(body, 'model', true));
+    }
+
+    // ── 🎵 Suno（這間的設定 → Suno）：替這位住戶接上 Suno，奧瑞亞錄音室就能交給他用 Suno 錄歌 ──
+    //   橋的 /v1/mcp/suno/login 開始登入、給 Suno 的網址；她按允許：在跑橋那台電腦上按＝自己接好（這頁輪問 job），
+    //   用手機按＝跳到打不開的 localhost 網址，貼回來交 /finish，橋在那台替她打開。只有 Claude／Codex 住戶接得了。
+    function _sunoWho() {
+        const CT = window.ClaudeTerminal;
+        if (_provider !== 'claude' && _provider !== 'codex') return null;
+        const r = (CT && typeof CT.getActiveResident === 'function') ? CT.getActiveResident(_provider) : null;
+        return r && r.id ? { id: r.id, name: r.name || r.id, prov: _provider } : null;
+    }
+    async function _sunoApi(path, body) {
+        const CT = window.ClaudeTerminal, c = CT && CT.getConfig ? CT.getConfig() : null;
+        if (!c || !c.url || !c.key) throw new Error('宿舍還沒設定橋。');
+        const base = String(c.url).replace(/\/v1\/chat\/completions\/?$/, '');
+        const r = await fetch(base + path, {
+            method: body ? 'POST' : 'GET',
+            headers: Object.assign({ Authorization: 'Bearer ' + c.key }, body ? { 'Content-Type': 'application/json' } : {}),
+            body: body ? JSON.stringify(body) : undefined,
+        });
+        let j = null; try { j = await r.json(); } catch (e) {}
+        if (r.status === 404 || r.status === 405) throw new Error('橋是舊版，更新橋再重開。');
+        if (!r.ok) throw new Error((j && j.error && j.error.message) || ('橋回 ' + r.status));
+        return j || {};
+    }
+    // 這位接上了沒：true／false；橋連不到＝null
+    async function _sunoLinked() {
+        const w = _sunoWho(); if (!w) return null;
+        try {
+            const j = await _sunoApi('/v1/mcp/suno');
+            const me = (j.residents || []).find(x => x.id === w.id);
+            return !!(me && me[w.prov]);
+        } catch (e) { return null; }
+    }
+    let _sunoPoll = 0;
+    function _renderSunoPage(body, phase) {
+        const w = _sunoWho(); if (!w) return _renderRoomPanel(body);
+        clearInterval(_sunoPoll);
+        ChatWindow.setSubPanelHead('Suno', () => { clearInterval(_sunoPoll); _renderRoomPanel(body); });
+        phase = phase || { k: 'check' };
+        const box = document.createElement('div'); box.className = 'cw-rs cw-suno';
+        const note = (t, cls) => { const p = document.createElement('p'); p.className = 'cw-rs-note' + (cls ? ' ' + cls : ''); p.textContent = t; return p; };
+        const btn = (t, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'cw-suno-btn' + (cls ? ' ' + cls : ''); b.textContent = t; return b; };
+        body.innerHTML = ''; body.appendChild(box);
+        const here = () => box.isConnected;
+        const start = async () => {
+            _renderSunoPage(body, { k: 'starting' });
+            try {
+                const j = await _sunoApi('/v1/mcp/suno/login', { id: w.id, provider: w.prov });
+                if (body.contains(box) || body.querySelector('.cw-suno')) _renderSunoPage(body, { k: 'wait', job: j.job, url: j.url });
+            } catch (e) { _renderSunoPage(body, { k: 'error', msg: e.message }); }
+        };
+        if (phase.k === 'check' || phase.k === 'starting') {
+            box.appendChild(note(phase.k === 'starting' ? '準備登入中…' : '查詢中…'));
+            if (phase.k === 'check') _sunoLinked().then(on => { if (here()) _renderSunoPage(body, { k: on == null ? 'error' : on ? 'linked' : 'idle', msg: '連不到宿舍的橋。' }); });
+            return;
+        }
+        if (phase.k === 'linked' || phase.k === 'idle') {
+            const g = document.createElement('div'); g.className = 'cw-rs-grp';
+            g.innerHTML = '<div class="cw-rs-row cw-rs-fixed"><span class="cw-rs-ic"><i class="fa-solid fa-music"></i></span><span class="cw-rs-nm"></span><span class="cw-rs-val"></span></div>';
+            g.querySelector('.cw-rs-nm').textContent = 'Suno';
+            g.querySelector('.cw-rs-val').textContent = phase.k === 'linked' ? '已接上' : '沒接';
+            box.appendChild(g);
+            box.appendChild(note(phase.k === 'linked'
+                ? '奧瑞亞錄音室的「錄音室唱歌」可以選' + w.name + '，用 Suno 錄歌。'
+                : '接上之後，奧瑞亞錄音室可以交給' + w.name + '用 Suno 錄歌，用的是你 Suno 帳號的點數。'));
+            const b = btn(phase.k === 'linked' ? '重新登入' : '接 Suno', phase.k === 'linked' ? '' : 'is-main');
+            b.addEventListener('click', start);
+            box.appendChild(b);
+            return;
+        }
+        if (phase.k === 'error') {
+            box.appendChild(note(phase.msg || '出錯了。', 'is-bad'));
+            const b = btn('再試一次', 'is-main'); b.addEventListener('click', start); box.appendChild(b);
+            return;
+        }
+        if (phase.k === 'done') {
+            box.appendChild(note('接好了。奧瑞亞錄音室的「錄音室唱歌」現在可以選' + w.name + '。', 'is-ok'));
+            const b = btn('回上一頁'); b.addEventListener('click', () => _renderRoomPanel(body)); box.appendChild(b);
+            return;
+        }
+        // wait：兩步
+        const s1 = document.createElement('div'); s1.className = 'cw-suno-step';
+        s1.appendChild(note('1. 打開 Suno，登入你的帳號、按「允許」。'));
+        const a = document.createElement('a'); a.className = 'cw-suno-btn is-main'; a.href = phase.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = '打開 Suno';
+        s1.appendChild(a);
+        const s2 = document.createElement('div'); s2.className = 'cw-suno-step';
+        s2.appendChild(note('2. 在跑宿舍的那台電腦上按的，這頁會自己接好。用手機按的，按完會跳到一頁打不開的網址，把那頁的網址整串貼在下面。'));
+        const ta = document.createElement('textarea'); ta.className = 'cw-suno-paste'; ta.rows = 3; ta.placeholder = 'http://localhost…';
+        s2.appendChild(ta);
+        const send = btn('送出'); s2.appendChild(send);
+        const stat = note('等你按允許…', 'cw-suno-stat');
+        box.appendChild(s1); box.appendChild(s2); box.appendChild(stat);
+        const settle = (j) => {
+            if (!here()) return;
+            if (j.state === 'done') { clearInterval(_sunoPoll); _renderSunoPage(body, { k: 'done' }); }
+            else if (j.state === 'failed' || j.state === 'gone') { clearInterval(_sunoPoll); _renderSunoPage(body, { k: 'error', msg: j.state === 'gone' ? '這次登入已經結束了。' : (j.message || '登入沒完成。') }); }
+            else if (j.message) stat.textContent = j.message;
+        };
+        send.addEventListener('click', async () => {
+            const v = ta.value.trim(); if (!v) { ta.focus(); return; }
+            send.disabled = true; stat.textContent = '交給 Suno 中…';
+            try { settle(await _sunoApi('/v1/mcp/suno/finish', { job: phase.job, callback: v })); }
+            catch (e) { if (here()) stat.textContent = e.message; }
+            send.disabled = false;
+        });
+        const t0 = Date.now();
+        _sunoPoll = setInterval(async () => {
+            if (!here() || Date.now() - t0 > 600000) { clearInterval(_sunoPoll); if (here()) _renderSunoPage(body, { k: 'error', msg: '等太久了，這次登入收掉了。' }); return; }
+            try { settle(await _sunoApi('/v1/mcp/suno/job?job=' + encodeURIComponent(phase.job))); } catch (e) {}
+        }, 3000);
     }
 
     // 共用：套用 provider（identity/class/display/靜音/載房間）—— open(浮窗) 與 mountInside(嵌入) 都走這

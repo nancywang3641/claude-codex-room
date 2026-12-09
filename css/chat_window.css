@@ -1745,3 +1745,22 @@
 @media (pointer: coarse) {
     #aurelia-chat-window .cw-input { font-size: 16px; }
 }
+
+/* ── 這間的設定 → Suno（_renderSunoPage）：接 Suno 的兩步 ── */
+#aurelia-chat-window .cw-suno .cw-rs-note { margin: 10px 4px 0; }
+#aurelia-chat-window .cw-suno .cw-rs-note.is-bad { color: #b0413e; }
+#aurelia-chat-window .cw-suno .cw-rs-note.is-ok { color: #2f7a54; font-weight: 700; }
+#aurelia-chat-window .cw-suno-step { margin-top: 8px; }
+#aurelia-chat-window .cw-suno-btn {
+    display: block; box-sizing: border-box; width: 100%; min-height: 44px; margin-top: 10px; padding: 10px 14px;
+    border: 1px solid rgba(42, 74, 128, 0.22); border-radius: 12px; background: #ffffff; color: #1f3a68;
+    font: inherit; font-size: 15px; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer;
+}
+#aurelia-chat-window .cw-suno-btn.is-main { background: #2a4a80; border-color: #2a4a80; color: #ffffff; }
+#aurelia-chat-window .cw-suno-btn:disabled { opacity: .55; cursor: default; }
+#aurelia-chat-window .cw-suno-paste {
+    display: block; box-sizing: border-box; width: 100%; margin-top: 8px; padding: 10px 12px;
+    border: 1px solid rgba(42, 74, 128, 0.22); border-radius: 12px; background: #ffffff; color: #1f3a68;
+    font-family: Consolas, 'SFMono-Regular', monospace; font-size: 16px; line-height: 1.4; resize: vertical;
+}
+#aurelia-chat-window .cw-suno-stat { color: #2a4a80; }
