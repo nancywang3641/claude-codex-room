@@ -691,6 +691,8 @@
     ChatWindow.refreshDecor = function () {
         // 他換了打扮：門卡、留言板、群成員格的頭像也重拿
         if (window.DormPanel && typeof window.DormPanel.forgetLooks === 'function') { try { window.DormPanel.forgetLooks(); } catch (_) {} }
+        // 遊戲室觀戰台開著的話，參賽住戶也重問一次現在穿什麼
+        if (window.GameRoom && typeof window.GameRoom.refreshLooks === 'function') { try { window.GameRoom.refreshLooks(); } catch (_) {} }
         if (_winEl && _isOpen && _view === 'room' && _provider !== 'group') _renderDecor(_provider);
     };
 

@@ -13,6 +13,10 @@
 // 10-16 加「猜猜我是誰」（kind=whoami；規則：頭上貼字、問是非題、輪次少的贏、最多 N 輪、都沒猜中 GM 判）：
 //   2～4 個人、沒有棋盤。卡片上是每個人頭上的詞（她是旁觀的，全看得到）和問到第幾輪；點進去是一題一題的問答。
 //   開局時可以挑幾輪、幫每個人貼詞（空著就讓上一位出）。都沒猜中時橋請 GM 判，判不出來這裡有「請 GM 再判一次」（POST /v1/games/gm）。
+//
+// 12-15 點進一盤改成木屋觀戰台（core/game_stage.js 的 GameStage）：頂條寫輪到誰／結果、收掉、請 GM；中間桌面演一手一手；
+//   底下木板回放列（第幾手、上一手下一手、播放、拉桿、速度、聲音）；一手一手的話和每個人的狀態收進「棋譜／問答」抽屜，
+//   整頁固定在子面板裡不往下長，只有抽屜自己捲。觀戰台沒載到時退回平面的棋盤圖，回放照樣能用。
 // ============================================================
 (function () {
     'use strict';
@@ -36,6 +40,8 @@
     let _words = {};                               // 猜猜我是誰：她幫誰貼了什麼 {rid: 詞}
     let _timer = 0;
     let _stopArmed = '';
+    let _stage = null;                             // 點進一盤時的觀戰台（GameStage.create 那個，或沒載到時的平面版）
+    let _drawer = false;                           // 棋譜／問答抽屜開著沒
     const WHO_MAX = 4;
     const ROUND_CHOICES = [5, 10, 20];
     const REPLY_TXT = { yes: '是', no: '不是', unsure: '說不準', right: '猜中', wrong: '沒中' };
@@ -219,60 +225,27 @@
         return '<div class="grm-turn"><i class="fa-solid fa-gavel"></i>都沒人猜中，<b>GM</b> 正在判誰最接近</div>';
     }
 
-    // 點進一盤猜猜我是誰：上面一排人（頭上貼著詞），下面一題一題的問答（新的在上）
-    function _renderWho() {
-        _view = 'match';
-        const g = _detail;
-        if (window.ChatWindow && window.ChatWindow.setSubPanelHead) window.ChatWindow.setSubPanelHead(g.kind_name, _backHome);
-        const wins = (g.result && g.result.winners) || [];
-        const st = g.standing || [];
-        let h = '<div class="grm-body"><div class="grm-card grm-heads is-n' + st.length + '">';
-        st.forEach(s => {
-            const state = _whoState(s);
-            h += '<div class="grm-head' + (g.turn === s.rid ? ' is-turn' : '') + (wins.indexOf(s.rid) >= 0 ? ' is-win' : '') + '">'
-                + (s.word ? '<span class="grm-note grm-note-head">' + _esc(s.word) + '</span>' : '<span class="grm-note grm-note-head is-empty">還沒貼</span>')
-                + _face(s.rid, true) + '<b>' + _esc(s.name) + (wins.indexOf(s.rid) >= 0 ? '<i class="fa-solid fa-trophy"></i>' : '') + '</b>'
-                + '<small class="grm-who-st ' + state.cls + '">' + state.html + '</small>'
-                + (s.word_by ? '<small class="grm-head-by">' + _esc(s.word_by) + '出的</small>' : '') + '</div>';
-        });
-        h += '</div>';
-        if (g.status === 'playing') {
-            h += '<div class="grm-card grm-status">' + _turnLine(g) + _stopBtn(g) + '</div>';
-        } else if (g.status === 'judging') {
-            h += '<div class="grm-card grm-status grm-status-gm">' + _gmLine(g)
-                + ((g.gm || {}).stuck ? '<button type="button" class="grm-stop" data-act="gm">請 GM 再判一次</button>' : '') + _stopBtn(g) + '</div>';
-        } else {
-            const r = g.result || {};
-            h += '<div class="grm-card grm-status grm-status-end grm-who-end">' + _resultText(g)
-                + (g.status === 'stopped' ? '' : '<span>' + _esc(r.gm || r.why || '') + '</span>') + '</div>';
-        }
-        h += '<div class="grm-card"><ul class="grm-log grm-who-log">';
-        const tl = (g.timeline || []).slice().reverse();
-        tl.forEach(it => { h += _whoLogLine(g, it); });
-        if (!tl.length) h += '<li class="grm-log-empty">還沒有人動</li>';
-        h += '</ul></div></div>';
-        _root.innerHTML = h;
-    }
-    function _whoLogLine(g, it) {
+    function _whoLogLine(g, it, k) {
         const by = it.by === 'rae' ? 'Rae' : _nameOf(g, it.by);
+        const dn = k ? ' data-n="' + k + '"' : '';
         if (it.t === 'word') {
-            return '<li class="grm-who-word"><span class="grm-log-icon"><i class="fa-solid fa-note-sticky"></i></span><div class="grm-log-main"><div class="grm-log-top">'
+            return '<li class="grm-who-word"' + dn + '><span class="grm-log-icon"><i class="fa-solid fa-note-sticky"></i></span><div class="grm-log-main"><div class="grm-log-top">'
                 + '<b>' + _esc(by) + '</b>幫<b>' + _esc(_nameOf(g, it.to)) + '</b>貼了<span class="grm-note">' + _esc(it.w) + '</span></div></div></li>';
         }
         if (it.t === 'give_up') {
-            return '<li>' + _face(it.by) + '<div class="grm-log-main"><div class="grm-log-top"><b>' + _esc(by) + '</b>放棄猜了</div>'
+            return '<li' + dn + '>' + _face(it.by) + '<div class="grm-log-main"><div class="grm-log-top"><b>' + _esc(by) + '</b>放棄猜了</div>'
                 + (it.say ? '<span class="grm-log-say">' + _esc(it.say) + '</span>' : '') + '</div></li>';
         }
         const st = g.standing || [];
         const i = st.findIndex(s => s.rid === it.by);
         const answerer = it.a_by === 'auto' ? '' : it.a_by ? _nameOf(g, it.a_by) : (st[(i + 1) % (st.length || 1)] || {}).name || '';
-        return '<li>' + _face(it.by) + '<div class="grm-log-main"><div class="grm-log-top"><b>' + _esc(by) + '</b>第 ' + it.round + ' 輪・' + (it.t === 'guess' ? '猜' : '問') + '</div>'
+        return '<li' + dn + '>' + _face(it.by) + '<div class="grm-log-main"><div class="grm-log-top"><b>' + _esc(by) + '</b>第 ' + it.round + ' 輪・' + (it.t === 'guess' ? '猜' : '問') + '</div>'
             + '<span class="grm-log-say' + (it.t === 'guess' ? ' is-guess' : '') + '">' + _esc(it.q) + '</span>'
             + '<div class="grm-who-reply">' + (it.a && answerer ? '<em>' + _esc(answerer) + '</em>' : '') + _answerChip(it.a, answerer)
             + (it.note ? '<span class="grm-who-note">' + _esc(it.note) + '</span>' : '') + '</div></div></li>';
     }
     function _stopBtn(g) {
-        return '<button type="button" class="grm-stop' + (_stopArmed === g.id ? ' is-armed' : '') + '" data-act="stop">'
+        return '<button type="button" class="grm-wbtn grm-stop' + (_stopArmed === g.id ? ' is-armed' : '') + '" data-act="stop">'
             + (_stopArmed === g.id ? '再按一次收掉' : '收掉這盤') + '</button>';
     }
 
@@ -368,7 +341,7 @@
         _root.innerHTML = h;
     }
 
-    // ── 點進一盤 ───────────────────────────────────────────
+    // ── 點進一盤：頂條＋觀戰台＋回放列＋抽屜 ────────────────
     async function _openGame(gid) {
         let d;
         try { d = await _api('/v1/games/one?id=' + encodeURIComponent(gid)); }
@@ -379,49 +352,116 @@
                 : m === 'OLD_BRIDGE' ? '橋是舊版，重開一次橋' : /^HTTP |fetch|Load failed/i.test(m) ? '連不上電腦那邊的橋' : m));
             return;
         }
-        // 重拉同一盤（每分鐘自動重拉、收掉後重開）：她退回去看某一手的話停在那一手，
-        //   以前一律拉回最新一手；原本就在最新那手的，跟著到新的最新
-        const keep = _view === 'match' && _detail && _detail.id === d.id && _replay < _detail.n;
+        // 重拉同一盤（每分鐘自動重拉、收掉後重開）：觀戰台留著，她往回看某一手的話停在那一手；
+        //   原本就在最新那手的，新的一手到了接著演那一手（不重播整盤）
+        const same = _view === 'match' && _detail && _detail.id === d.id && _stage && _stage.gid === d.id && _root.querySelector('.grm-watch');
         _detail = d;
-        _replay = keep ? Math.min(_replay, d.n) : d.n;
+        if (same) {
+            _stage.update(d);
+            _paintTop();
+            _paintDrawer();
+            return;
+        }
         _stopArmed = '';
+        _drawer = false;
         _renderMatch();
     }
+    function _total(g) { return g.kind === 'whoami' ? (g.timeline || []).length : (g.moves || []).length; }
     function _renderMatch() {
-        if (_detail && _detail.kind === 'whoami') { _renderWho(); return; }
         _view = 'match';
         const g = _detail;
         if (window.ChatWindow && window.ChatWindow.setSubPanelHead) window.ChatWindow.setSubPanelHead(g.kind_name, _backHome);
-        const a = g.players[0], b = g.players[1];
-        const side = g.kind === 'gomoku' ? ['黑・先手', '白'] : ['白・先手', '黑'];
-        const stone = g.kind === 'gomoku' ? ['<span class="grm-stone is-black"></span>', '<span class="grm-stone is-white"></span>'] : ['', ''];
-        let h = '<div class="grm-body">';
-        h += '<div class="grm-card grm-players">'
-            + '<div class="grm-player' + (g.turn === a.rid ? ' is-turn' : '') + '">' + _face(a.rid, true) + '<div><b>' + _esc(a.name) + '</b><small>' + stone[0] + side[0] + '</small></div></div>'
-            + '<div class="grm-move-no"><b>' + g.n + '</b>手</div>'
-            + '<div class="grm-player is-right' + (g.turn === b.rid ? ' is-turn' : '') + '">' + _face(b.rid, true) + '<div><b>' + _esc(b.name) + '</b><small>' + side[1] + stone[1] + '</small></div></div></div>';
-        h += '<div class="grm-card grm-board" id="grm-board"></div>';
-        h += '<div class="grm-card grm-replay">'
-            + '<button type="button" class="grm-icon" data-step="first" aria-label="第一手"><i class="fa-solid fa-backward-fast"></i></button>'
-            + '<button type="button" class="grm-icon" data-step="-1" aria-label="上一手"><i class="fa-solid fa-caret-left"></i></button>'
-            + '<input type="range" min="0" max="' + g.n + '" value="' + _replay + '" class="grm-slider" aria-label="看到第幾手">'
+        _disposeStage();
+        const who = g.kind === 'whoami';
+        _root.innerHTML = '<div class="grm-watch">'
+            + '<div class="grm-wtop"></div>'
+            + '<div class="grm-wmid"><div class="grm-drawer"' + (_drawer ? '' : ' hidden') + '>'
+            + '<div class="grm-drawer-head"><span>' + (who ? '問答' : '棋譜') + '</span>'
+            + '<button type="button" class="grm-wbtn" data-act="log-close" aria-label="收起來"><i class="fa-solid fa-xmark"></i></button></div>'
+            + '<div class="grm-drawer-body"></div></div></div>'
+            + '<div class="grm-wfoot grm-replay">'
+            + '<div class="grm-wmeter"><em></em><b></b><strong></strong></div>'
+            + '<div class="grm-wtrans">'
+            + '<button type="button" class="grm-wbtn grm-icon" data-step="first" aria-label="第一手" title="第一手"><i class="fa-solid fa-backward-fast"></i></button>'
+            + '<button type="button" class="grm-wbtn grm-icon" data-step="-1" aria-label="上一手" title="上一手"><i class="fa-solid fa-backward-step"></i></button>'
+            + '<button type="button" class="grm-wbtn grm-icon" data-step="play" aria-label="播放" title="播放"><i class="fa-solid fa-play"></i></button>'
+            + '<button type="button" class="grm-wbtn grm-icon" data-step="1" aria-label="下一手" title="下一手"><i class="fa-solid fa-forward-step"></i></button>'
+            + '<button type="button" class="grm-wbtn grm-icon" data-step="last" aria-label="最新一手" title="最新一手"><i class="fa-solid fa-forward-fast"></i></button></div>'
+            + '<div class="grm-wtrack"><div class="grm-wrail"></div><input type="range" min="0" max="' + _total(g) + '" value="0" class="grm-slider" aria-label="看到第幾手"></div>'
             + '<span class="grm-replay-no"></span>'
-            + '<button type="button" class="grm-icon" data-step="1" aria-label="下一手"><i class="fa-solid fa-caret-right"></i></button>'
-            + '<button type="button" class="grm-icon" data-step="last" aria-label="最新一手"><i class="fa-solid fa-forward-fast"></i></button></div>';
-        if (g.status === 'playing') {
-            h += '<div class="grm-card grm-status">' + _turnLine(g) + _stopBtn(g) + '</div>';
-        } else {
+            + '<button type="button" class="grm-wbtn" data-act="rate" aria-label="播放速度" title="播放速度">1×</button>'
+            + '<button type="button" class="grm-wbtn is-dim" data-act="sound" aria-label="開啟音效" title="開啟音效"><i class="fa-solid fa-volume-xmark"></i></button>'
+            + '</div></div>';
+        const mid = _root.querySelector('.grm-wmid');
+        const opts = { api: _api, onStep: _onStep };
+        _stage = (window.GameStage && typeof window.GameStage.create === 'function') ? window.GameStage.create(mid, opts) : _flatStage(mid, opts);
+        mid.insertBefore(_stage.root, mid.firstChild);
+        _paintTop();
+        _paintDrawer();
+        _stage.setGame(g);
+    }
+    // 頂條：輪到誰（在下）／GM（在判）／結果；棋譜抽屜、請 GM、收掉
+    function _paintTop() {
+        const top = _root && _root.querySelector('.grm-wtop');
+        if (!top || !_detail) return;
+        const g = _detail, who = g.kind === 'whoami';
+        let state;
+        if (g.status === 'playing') state = '<div class="grm-wstate grm-status">' + _turnLine(g) + '</div>';
+        else if (g.status === 'judging') state = '<div class="grm-wstate grm-status grm-status-gm">' + _gmLine(g) + '</div>';
+        else {
             // 收掉的那盤原因是寫給住戶看的（會寫是誰收掉的），畫面上只留「收掉了」
-            h += '<div class="grm-card grm-status grm-status-end">' + _resultText(g) + (g.status === 'stopped' ? '' : '<span>' + _esc((g.result && g.result.why) || '') + '</span>') + '</div>';
+            const r = g.result || {};
+            state = '<div class="grm-wstate grm-status grm-status-end' + (who ? ' grm-who-end' : '') + '"><div>' + _resultText(g)
+                + (g.status === 'stopped' ? '' : ' <span>' + _esc((who ? (r.gm || r.why) : r.why) || '') + '</span>') + '</div></div>';
         }
-        h += '<div class="grm-card"><ul class="grm-log">';
-        if (g.end_say) h += _logLine(g, { by: g.end_say.by, say: g.end_say.text, n: null, end: true });
-        for (let i = g.moves.length - 1; i >= 0; i--) h += _logLine(g, g.moves[i]);
-        if (g.accept_say) h += _logLine(g, { by: g.players[1].rid, say: g.accept_say, n: 0, accept: true });
-        if (!g.moves.length && !g.accept_say && !g.end_say) h += '<li class="grm-log-empty">還沒有人走</li>';
-        h += '</ul></div></div>';
-        _root.innerHTML = h;
-        _paintReplay();
+        let btns = '<button type="button" class="grm-wbtn' + (_drawer ? ' is-on' : '') + '" data-act="log" aria-expanded="' + _drawer + '">'
+            + '<i class="fa-solid ' + (who ? 'fa-comments' : 'fa-list-ol') + '"></i>' + (who ? '問答' : '棋譜') + '</button>';
+        if (g.status === 'judging' && (g.gm || {}).stuck) btns += '<button type="button" class="grm-wbtn grm-gm" data-act="gm">請 GM 再判一次</button>';
+        if (g.status === 'playing' || g.status === 'judging') btns += _stopBtn(g);
+        top.innerHTML = state + btns;
+    }
+    // 抽屜：誰執黑白／每個人頭上的詞＋一手一手的話（新的在上），點一手跳過去
+    function _paintDrawer() {
+        const body = _root && _root.querySelector('.grm-drawer-body');
+        if (!body || !_detail) return;
+        const g = _detail;
+        const keep = body.scrollTop;
+        let h = '';
+        if (g.kind === 'whoami') {
+            const wins = (g.result && g.result.winners) || [];
+            const st = g.standing || [];
+            h += '<div class="grm-card grm-heads is-n' + st.length + '">';
+            st.forEach(s => {
+                const state = _whoState(s);
+                h += '<div class="grm-head' + (g.turn === s.rid ? ' is-turn' : '') + (wins.indexOf(s.rid) >= 0 ? ' is-win' : '') + '">'
+                    + (s.word ? '<span class="grm-note grm-note-head">' + _esc(s.word) + '</span>' : '<span class="grm-note grm-note-head is-empty">還沒貼</span>')
+                    + _face(s.rid, true) + '<b>' + _esc(s.name) + (wins.indexOf(s.rid) >= 0 ? '<i class="fa-solid fa-trophy"></i>' : '') + '</b>'
+                    + '<small class="grm-who-st ' + state.cls + '">' + state.html + '</small>'
+                    + (s.word_by ? '<small class="grm-head-by">' + _esc(s.word_by) + '出的</small>' : '') + '</div>';
+            });
+            h += '</div><div class="grm-card"><ul class="grm-log grm-who-log">';
+            const tl = g.timeline || [];
+            for (let k = tl.length; k >= 1; k--) h += _whoLogLine(g, tl[k - 1], k);
+            if (!tl.length) h += '<li class="grm-log-empty">還沒有人動</li>';
+            h += '</ul></div>';
+        } else {
+            const a = g.players[0], b = g.players[1];
+            const side = g.kind === 'gomoku' ? ['黑・先手', '白'] : ['白・先手', '黑'];
+            const stone = g.kind === 'gomoku' ? ['<span class="grm-stone is-black"></span>', '<span class="grm-stone is-white"></span>'] : ['', ''];
+            h += '<div class="grm-card grm-players">'
+                + '<div class="grm-player' + (g.turn === a.rid ? ' is-turn' : '') + '">' + _face(a.rid, true) + '<div><b>' + _esc(a.name) + '</b><small>' + stone[0] + side[0] + '</small></div></div>'
+                + '<div class="grm-move-no"><b>' + g.n + '</b>手</div>'
+                + '<div class="grm-player is-right' + (g.turn === b.rid ? ' is-turn' : '') + '">' + _face(b.rid, true) + '<div><b>' + _esc(b.name) + '</b><small>' + side[1] + stone[1] + '</small></div></div></div>';
+            h += '<div class="grm-card"><ul class="grm-log">';
+            if (g.end_say) h += _logLine(g, { by: g.end_say.by, say: g.end_say.text, n: null, end: true });
+            for (let i = g.moves.length - 1; i >= 0; i--) h += _logLine(g, g.moves[i]);
+            if (g.accept_say) h += _logLine(g, { by: g.players[1].rid, say: g.accept_say, n: 0, accept: true });
+            if (!g.moves.length && !g.accept_say && !g.end_say) h += '<li class="grm-log-empty">還沒有人走</li>';
+            h += '</ul></div>';
+        }
+        body.innerHTML = h;
+        body.scrollTop = keep;
+        _markNow();
     }
     function _logLine(g, m) {
         const name = _nameOf(g, m.by);
@@ -429,17 +469,71 @@
         return '<li' + (m.n ? ' data-n="' + m.n + '"' : '') + '>' + _face(m.by) + '<div class="grm-log-main"><div class="grm-log-top"><b>' + _esc(name) + '</b>' + what + '</div>'
             + (m.say ? '<span class="grm-log-say">' + _esc(m.say) + '</span>' : '') + '</div></li>';
     }
-    function _paintReplay() {
-        const g = _detail, board = _root.querySelector('#grm-board');
-        if (!board) return;
-        const n = Math.max(0, Math.min(g.n, _replay));
-        if (g.kind === 'gomoku') board.innerHTML = _gomokuSvg(g.moves.map(m => m.mv), n);
-        else { const m = n ? g.moves[n - 1] : null; board.innerHTML = _chessSvg(m ? m.fen : START_FEN, m ? m.mv : null); }
-        const sl = _root.querySelector('.grm-slider'); if (sl) sl.value = n;
-        const no = _root.querySelector('.grm-replay-no'); if (no) no.textContent = n + '/' + g.n;
-        _root.querySelectorAll('.grm-log li[data-n]').forEach(li => li.classList.toggle('is-now', Number(li.dataset.n) === n));
+    function _markNow() {
+        if (!_root) return;
+        _root.querySelectorAll('.grm-log li[data-n]').forEach(li => li.classList.toggle('is-now', Number(li.dataset.n) === _replay));
     }
-    function _backHome() { _detail = null; _renderHome(); }
+    // 觀戰台每換一步叫這裡：回放列跟著走
+    function _onStep(n, total, playing) {
+        _replay = n;
+        if (!_root || !_detail) return;
+        const g = _detail;
+        const sl = _root.querySelector('.grm-slider');
+        if (sl) { sl.max = total; sl.value = n; }
+        const rail = _root.querySelector('.grm-wrail');
+        if (rail) rail.style.setProperty('--v', (total ? n / total * 100 : 0) + '%');
+        const no = _root.querySelector('.grm-replay-no');
+        if (no) no.textContent = n + '/' + total;
+        const meter = _root.querySelector('.grm-wmeter');
+        if (meter) {
+            let lab = '開局', mark = '';
+            if (n && g.kind === 'whoami') {
+                const it = (g.timeline || [])[n - 1] || {};
+                lab = it.t === 'word' ? '貼詞' : it.t === 'give_up' ? '放棄' : '第 ' + (it.round || 1) + ' 輪';
+            } else if (n) {
+                const m = (g.moves || [])[n - 1] || {};
+                lab = '第 ' + n + ' 手';
+                mark = m.san || m.mv || '';
+            }
+            const live = n === total && g.status === 'playing';
+            meter.querySelector('em').textContent = live ? '等下一手' : '回放';
+            meter.querySelector('em').className = live ? 'is-live' : '';
+            meter.querySelector('b').textContent = lab;
+            meter.querySelector('strong').textContent = mark;
+        }
+        const pb = _root.querySelector('[data-step="play"]');
+        if (pb) {
+            pb.innerHTML = '<i class="fa-solid ' + (playing ? 'fa-pause' : 'fa-play') + '"></i>';
+            pb.setAttribute('aria-label', playing ? '暫停' : '播放');
+            pb.title = playing ? '暫停' : (n === total ? '從頭播放' : '播放');
+        }
+        _markNow();
+    }
+    // 觀戰台沒載到（舊快取、檔案拿不到）：平面的棋盤圖，回放照樣能用
+    function _flatStage(host, opts) {
+        const root = document.createElement('div');
+        root.className = 'grm-board grm-board-flat';
+        root.id = 'grm-board';
+        let g = null, n = 0, total = 0;
+        function paint() {
+            if (!g) return;
+            if (g.kind === 'gomoku') root.innerHTML = _gomokuSvg(g.moves.map(m => m.mv), n);
+            else if (g.kind === 'chess') { const m = n ? g.moves[n - 1] : null; root.innerHTML = _chessSvg(m ? m.fen : START_FEN, m ? m.mv : null); }
+            else root.innerHTML = '<div class="grm-flat-who">' + _whoRows(g) + '</div>';
+            root.dataset.n = n;
+            opts.onStep(n, total, false);
+        }
+        return {
+            root, get gid() { return g ? g.id : null; }, get step() { return n; }, get total() { return total; }, get playing() { return false; },
+            setGame(d) { g = d; total = _total(d); n = total; paint(); },
+            update(d) { const end = n === total; g = d; total = _total(d); n = end ? total : Math.min(n, total); paint(); },
+            go(k) { n = Math.max(0, Math.min(total, k)); paint(); },
+            play() {}, pause() {}, toggle() {}, speed() { return 1; }, sound() { return false; }, refreshLooks() {}, relayout() {},
+            dispose() { root.remove(); },
+        };
+    }
+    function _disposeStage() { if (_stage) { try { _stage.dispose(); } catch (_) {} _stage = null; } }
+    function _backHome() { _disposeStage(); _detail = null; _renderHome(); }
 
     // ── 叫他們來一盤 ───────────────────────────────────────
     function _renderNew() {
@@ -541,18 +635,38 @@
                 return;
             }
             if (_view === 'match') {
+                if (!_stage) return;
                 const st = t.closest('[data-step]');
                 if (st) {
                     const v = st.dataset.step;
-                    _replay = v === 'first' ? 0 : v === 'last' ? _detail.n : _replay + Number(v);
-                    _replay = Math.max(0, Math.min(_detail.n, _replay));
-                    _paintReplay();
+                    if (v === 'play') { _stage.toggle(); return; }
+                    const tot = _stage.total;
+                    const k = v === 'first' ? 0 : v === 'last' ? tot : _stage.step + Number(v);
+                    _stage.go(Math.max(0, Math.min(tot, k)), { animate: false });
                     return;
                 }
                 const li = t.closest('.grm-log li[data-n]');
-                if (li) { _replay = Number(li.dataset.n); _paintReplay(); return; }
+                if (li) { _stage.go(Number(li.dataset.n), { animate: false }); return; }
+                if (t.closest('[data-act="log"]') || t.closest('[data-act="log-close"]')) {
+                    _drawer = t.closest('[data-act="log-close"]') ? false : !_drawer;
+                    const d = _root.querySelector('.grm-drawer');
+                    if (d) d.hidden = !_drawer;
+                    _paintTop();
+                    return;
+                }
+                const rate = t.closest('[data-act="rate"]');
+                if (rate) { rate.textContent = _stage.speed() + '×'; return; }
+                const snd = t.closest('[data-act="sound"]');
+                if (snd) {
+                    const on = _stage.sound();
+                    snd.classList.toggle('is-dim', !on);
+                    snd.innerHTML = '<i class="fa-solid ' + (on ? 'fa-volume-high' : 'fa-volume-xmark') + '"></i>';
+                    snd.title = on ? '關閉音效' : '開啟音效';
+                    snd.setAttribute('aria-label', snd.title);
+                    return;
+                }
                 if (t.closest('[data-act="stop"]')) {
-                    if (_stopArmed !== _detail.id) { _stopArmed = _detail.id; _renderMatch(); return; }
+                    if (_stopArmed !== _detail.id) { _stopArmed = _detail.id; _paintTop(); return; }
                     // 橋那邊那盤剛好已經下完（不在下、不在等 GM）會回 200 {ok:false}：照實說沒收成，重開看它現在怎樣
                     try {
                         const r = await _api('/v1/games/stop', { id: _detail.id });
@@ -575,7 +689,7 @@
             }
         });
         _root.addEventListener('input', function (e) {
-            if (_view === 'match' && e.target.classList.contains('grm-slider')) { _replay = Number(e.target.value); _paintReplay(); }
+            if (_view === 'match' && _stage && e.target.classList.contains('grm-slider')) _stage.go(Number(e.target.value), { animate: false });
             if (_view === 'new' && e.target.dataset && e.target.dataset.word) _words[e.target.dataset.word] = e.target.value;
         });
     }
@@ -590,6 +704,7 @@
             const why = e.message === 'NOT_CONFIGURED' ? '還沒設定橋（房間的設置裡填）'
                 : e.message === 'OLD_BRIDGE' ? '橋是舊版，重開一次橋才有遊戲室'
                 : '連不上電腦那邊的橋（要開著才看得到遊戲室）';
+            _disposeStage();
             _root.innerHTML = '<div class="grm-body"><div class="grm-empty"><i class="fa-solid fa-plug-circle-xmark grm-empty-icon"></i><h3>' + _esc(why) + '</h3></div></div>';
             return;
         }
@@ -601,6 +716,7 @@
     const GameRoom = {
         launch: function (container) {
             if (!container) return;
+            _disposeStage();
             // 自己開一層再綁事件：子面板的容器是留言板、額度共用的同一個元素，綁在它上面會疊、還會管到別人的點擊
             _root = document.createElement('div');
             _root.className = 'grm-root';
@@ -613,10 +729,14 @@
             _load();
             clearInterval(_timer);
             _timer = setInterval(function () {
-                if (!_root || !_root.isConnected || !_root.querySelector('.grm-body')) { clearInterval(_timer); return; }
+                if (!_root || !_root.isConnected || !_root.querySelector('.grm-body, .grm-watch')) { clearInterval(_timer); _disposeStage(); return; }
+                // 子面板關掉只是藏起來（display:none）：藏著的時候不重拉
+                if (!_root.getClientRects().length) return;
                 if (_view !== 'new') _load();
             }, REFRESH_MS);
-        }
+        },
+        /** 房間裡有人換了打扮（ChatWindow.refreshDecor）：觀戰台重問每位參賽住戶現在穿什麼 */
+        refreshLooks: function () { if (_stage) _stage.refreshLooks(); }
     };
     window.GameRoom = GameRoom;
 })();
