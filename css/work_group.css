@@ -138,7 +138,9 @@
 /* 她自己的話：群聊裡是紫的，這裡照宿舍的木頭色 */
 #aurelia-chat-window .wkg-msg .cg-bubble.cg-from-rae { background: var(--dm-wood); color: #fff7ea; }
 #aurelia-chat-window .wkg-msg .cg-bubble { box-shadow: 0 1px 0 rgba(90, 52, 24, 0.12); }
-#aurelia-chat-window .wkg-msg .cg-bubble code { font-size: 12px; padding: 0 3px; border-radius: 3px; background: rgba(90, 52, 24, 0.08); word-break: break-all; }
+/* 酒館的全域 code 是白字、深底、外框：顏色、外框、行高都明寫，不然淺底上看不見 */
+#aurelia-chat-window .wkg-msg .cg-bubble code,
+#aurelia-chat-window .wkg-full code { font-size: 12px; padding: 0 3px; border: none; border-radius: 3px; background: rgba(90, 52, 24, 0.08); color: inherit; line-height: inherit; word-break: break-all; }
 #aurelia-chat-window .wkg-more {
     display: block;
     min-height: 32px;
@@ -317,7 +319,6 @@
     gap: 8px;
 }
 #aurelia-chat-window .wkg-full { font-size: 14px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; color: var(--dm-ink); }
-#aurelia-chat-window .wkg-full code { font-size: 12px; padding: 0 3px; border-radius: 3px; background: rgba(90, 52, 24, 0.08); word-break: break-all; }
 #aurelia-chat-window .wkg-now { font-size: 13px; line-height: 1.55; padding: 8px 10px; border-radius: 8px; background: var(--dm-plate); border: 1px solid var(--dm-plate-bd); }
 #aurelia-chat-window .wkg-nodes { display: flex; flex-direction: column; gap: 6px; }
 #aurelia-chat-window .wkg-node { display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px; border-radius: 8px; background: #fffaf0; border: 1px solid rgba(142, 90, 51, 0.3); }

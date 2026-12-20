@@ -1764,3 +1764,17 @@
     font-family: Consolas, 'SFMono-Regular', monospace; font-size: 16px; line-height: 1.4; resize: vertical;
 }
 #aurelia-chat-window .cw-suno-stat { color: #2a4a80; }
+
+/* ============================================================
+ * 主窗裡的 code（反引號那種等寬字）兜底
+ * 酒館的全域 code 規則是給深色主題的：白字、深底、外框。主窗裡都是淺底，哪一頁沒自己寫 code 的顏色
+ * （沒走 markdown 的泡泡、子面板裡的純文字），字就是白的、看不見。
+ * 選擇器故意寫成屬性（[id=…]，權重跟一個 class 一樣）：比酒館那條 code 高、不看誰排後面；
+ * 又不像 #id 那麼高，各頁自己寫的「.某頁 code」（排在這支後面載入的）照樣蓋得過它。
+ * ============================================================ */
+[id="aurelia-chat-window"] code {
+    color: inherit;
+    background-color: rgba(42, 74, 128, 0.1);
+    border: none;
+    line-height: inherit;
+}
