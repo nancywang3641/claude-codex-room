@@ -25,6 +25,7 @@
         aluo: { name: '阿洛', css: 'codex' },
         nova: { name: 'Nova', css: 'nova' },
         rae:  { name: '妳',   css: 'rae' },
+        all:  { name: '大家', css: 'rae' },
     };
     const SAY_TO = ['dan', 'aluo', 'nova'];
     const POLL_MS = 15000, POLL_WAIT_MS = 4000, WAIT_MAX_MS = 20 * 60 * 1000;
@@ -34,6 +35,7 @@
 
     let _root = null, _timer = 0, _tab = 'chat', _msgs = [], _last = 0, _to = 'dan';
     let _waitFor = null;      // 她剛傳話給誰、幾點傳的：等到那個人有新的一句就收掉
+    let _out = {};            // 誰到上限了 → 幾點恢復（秒）；橋那包動態一起帶來
     let _todo = null, _todoWho = 'rae', _todoProj = '奧瑞亞', _todoOpen = null, _map = null, _busy = false;
     let _shows = null, _board = null, _showAt = -1, _showUrls = {}, _showImgs = {}, _showTimer = 0, _showSeq = 0, _quota = null;
     const PROJ_NAME = { Mypets: '小人' };   // 待辦小工具照資料夾取的名字，換成看得懂的
@@ -131,9 +133,10 @@
             +   '<div class="wkg-stream">' + _msgGhost() + '</div>'
             +   '<div class="wkg-say">'
             +     '<div class="wkg-to" role="radiogroup" aria-label="對誰說">'
-            +       SAY_TO.map(w => '<button type="button" class="wkg-to-btn' + (w === _to ? ' is-on' : '') + '" role="radio" data-to="' + w + '">' + _face(w) + '<span>' + WHO[w].name + '</span></button>').join('')
+            +       SAY_TO.concat('all').map(w => '<button type="button" class="wkg-to-btn' + (w === _to ? ' is-on' : '') + '" role="radio" data-to="' + w + '">'
+            +           (w === 'all' ? '<i class="fa-solid fa-users wkg-to-all"></i>' : _face(w)) + '<span>' + WHO[w].name + '</span><i class="fa-solid fa-moon wkg-to-zz"></i></button>').join('')
             +     '</div>'
-            +     '<div class="wkg-say-row"><textarea class="wkg-input" rows="1" placeholder="對' + WHO[_to].name + '說"></textarea>'
+            +     '<div class="wkg-say-row"><textarea class="wkg-input" rows="1" placeholder="' + _esc(_sayHint()) + '"></textarea>'
             +     '<button type="button" class="wkg-send" title="送出" aria-label="送出"><i class="fa-solid fa-paper-plane"></i></button></div>'
             +   '</div>'
             + '</div>'
@@ -157,6 +160,20 @@
         return h;
     }
     function _note(text) { return '<div class="wkg-note">' + _esc(text) + '</div>'; }
+
+    // ── 誰到上限了：選人那排變灰＋月亮，輸入框寫幾點恢復；對大家說會自己跳過他們 ──
+    function _sayHint() {
+        if (_to !== 'all' && _out[_to]) return WHO[_to].name + '到上限了，' + _clock(_out[_to] * 1000) + ' 恢復';
+        const off = SAY_TO.filter(w => _out[w]).map(w => WHO[w].name);
+        if (_to === 'all' && off.length) return '對大家說（' + off.join('、') + '到上限，先跳過）';
+        return '對' + WHO[_to].name + '說';
+    }
+    function _paintOut(out) {
+        _out = out && typeof out === 'object' ? out : {};
+        if (!_root) return;
+        _root.querySelectorAll('.wkg-to-btn').forEach(b => { const off = !!_out[b.dataset.to]; b.classList.toggle('is-out', off); b.title = off ? '到上限了，' + _clock(_out[b.dataset.to] * 1000) + ' 恢復' : ''; });
+        const box = _q('.wkg-input'); if (box) box.placeholder = _sayHint();
+    }
 
     // ── 上面釘著的單 ──────────────────────────────────────
     function _paintPin(d) {
@@ -307,7 +324,7 @@
             if (first) _msgs = d.msgs || []; else _msgs = _msgs.concat(fresh).slice(-200);
             if (_msgs.length) _last = _msgs[_msgs.length - 1].at;
             if (_waitFor && (fresh.some(m => (m.who === _waitFor.who || m.who === 'sys') && m.at >= _waitFor.at) || Date.now() - _waitFor.at > WAIT_MAX_MS)) _waitFor = null;
-            _paintPin(d); _paintCounts(d);
+            _paintPin(d); _paintCounts(d); _paintOut(d.out);
             if (first) _paintStream(null); else if (fresh.length) _paintStream(fresh); else _paintWaiting();
         } catch (e) {
             if (first) {
@@ -336,7 +353,8 @@
             const r = await _post({ to: _to, text: text });
             if (r && r.error) throw new Error(r.error);
             box.value = ''; _grow(box);
-            _waitFor = { who: _to, at: Date.now() - 2000 };
+            _waitFor = { who: (r.sent && r.sent[0]) || (_to === 'all' ? 'aluo' : _to), at: Date.now() - 2000 };
+            if (r.skipped && r.skipped.length && window.AUI && window.AUI.toast) window.AUI.toast(r.skipped.map(w => WHO[w].name).join('、') + '到上限了，這句沒送給他');
             await _pull(false);
             _tick();
         } catch (e) {
@@ -752,8 +770,37 @@
                 + (r.model ? '<span class="wkg-q-model">' + _esc(r.model) + '</span>' : '')
                 + (state ? '<span class="wkg-tag' + (r.state === '到上限' ? ' wkg-tag-hot' : '') + '">' + _esc(state) + '</span>' : '') + '</div>'
                 + (bars || cache ? bars + cache : '<div class="wkg-q-none">這邊的額度讀不到</div>')
-                + (old ? '<div class="wkg-q-none">額度是' + _esc(old) + '</div>' : '') + '</div>';
+                + (old ? '<div class="wkg-q-none">額度是' + _esc(old) + '</div>' : '')
+                + _passHtml(r) + '</div>';
         }).join('') + '</div>';
+    }
+    // 到上限、或有一格用到 85% 以上的那位：底下放「交給某某」，按了送一段固定的交代給接手的人
+    function _passHtml(r) {
+        if (!SAY_TO.includes(r.who)) return '';
+        const hot = r.state === '到上限' || (r.bars || []).some(b => b.used >= 85);
+        if (!hot) return '';
+        const off = {};
+        ((_quota && _quota.rows) || []).forEach(x => { if (x.state === '到上限') off[x.who] = 1; });
+        const to = SAY_TO.filter(w => w !== r.who && !off[w]);
+        if (!to.length) return '<div class="wkg-q-none">其他人也到上限了，等最早恢復的那位</div>';
+        return '<div class="wkg-q-pass">' + to.map(w => '<button type="button" class="wkg-td-btn" data-pass-from="' + r.who + '" data-pass-to="' + w + '"><i class="fa-solid fa-right-left"></i>交給' + WHO[w].name + '</button>').join('') + '</div>';
+    }
+    async function _pass(btn) {
+        const from = btn.dataset.passFrom, to = btn.dataset.passTo;
+        const ask = '要請' + WHO[to].name + '先接' + WHO[from].name + '手上的事嗎？會送一段交代給' + WHO[to].name + '。';
+        const yes = window.AUI && window.AUI.confirm ? await window.AUI.confirm(ask) : window.confirm(ask);
+        if (!yes || btn.disabled) return;
+        btn.disabled = true;
+        try {
+            const r = await _post({ handoff: from, to: to });
+            if (r && r.error) throw new Error(r.error);
+            _waitFor = { who: to, at: Date.now() - 2000 };
+            _show('chat'); _tick();
+        } catch (e) {
+            btn.disabled = false;
+            const why = '沒送出去：' + (/^http|nobridge|Failed|Load/.test(String(e && e.message)) ? '現在連不到電腦' : ((e && e.message) || ''));
+            if (window.AUI && window.AUI.toast) window.AUI.toast(why); else alert(why);
+        }
     }
     async function _loadQuota() {
         _paintQuota();
@@ -782,7 +829,7 @@
             if (to) {
                 _to = to.dataset.to;
                 _root.querySelectorAll('.wkg-to-btn').forEach(b => { const on = b === to; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
-                const box = _q('.wkg-input'); if (box) box.placeholder = '對' + WHO[_to].name + '說';
+                const box = _q('.wkg-input'); if (box) box.placeholder = _sayHint();
                 return;
             }
             if (e.target.closest('.wkg-send')) { _send(); return; }
@@ -807,7 +854,9 @@
             const mk = e.target.closest('[data-shw-mark]');
             if (mk) { _showMark(mk.dataset.shwMark); return; }
             const tell = e.target.closest('[data-shw-tell]');
-            if (tell) _showTell(tell);
+            if (tell) { _showTell(tell); return; }
+            const pass = e.target.closest('[data-pass-to]');
+            if (pass) _pass(pass);
         });
         const box = _q('.wkg-input');
         if (box) {
@@ -827,7 +876,7 @@
             container.innerHTML = _shell();
             _root = container.querySelector('.wkg-root');
             _tab = 'chat'; _msgs = []; _last = 0; _waitFor = null; _todo = null; _todoOpen = null; _map = null; _busy = false;
-            _showStop(); _shows = null; _board = null; _showAt = -1; _quota = null;
+            _showStop(); _shows = null; _board = null; _showAt = -1; _quota = null; _out = {};
             _bind();
             _pull(true).then(_tick);
         },

@@ -594,3 +594,18 @@
 #aurelia-chat-window .wkg-meter.is-hot::-webkit-progress-value { background: #b5533c; }
 #aurelia-chat-window .wkg-meter.is-hot::-moz-progress-bar { background: #b5533c; }
 #aurelia-chat-window .wkg-q-none { font-size: 12px; color: var(--dm-ink-soft); }
+
+/* ── 對誰說：多一顆「大家」；到上限的那位變淡＋月亮 ── */
+#aurelia-chat-window .wkg-to { gap: 6px; overflow-x: auto; scrollbar-width: none; }
+#aurelia-chat-window .wkg-to::-webkit-scrollbar { display: none; }
+#aurelia-chat-window .wkg-to-btn { flex-shrink: 0; }
+#aurelia-chat-window .wkg-to-all { width: 22px; text-align: center; font-size: 13px; }
+#aurelia-chat-window .wkg-to-zz { display: none; font-size: 10px; }
+#aurelia-chat-window .wkg-to-btn.is-out { opacity: 0.55; border-style: dashed; }
+#aurelia-chat-window .wkg-to-btn.is-out .wkg-to-zz { display: inline-block; }
+@media (max-width: 360px) {
+    #aurelia-chat-window .wkg-to-btn { padding: 3px 9px 3px 5px; gap: 4px; }
+}
+/* 額度卡底下的轉接鈕 */
+#aurelia-chat-window .wkg-q-pass { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+#aurelia-chat-window .wkg-q-pass .wkg-td-btn { flex: 1; justify-content: center; min-width: 120px; }
