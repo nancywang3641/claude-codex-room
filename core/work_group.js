@@ -35,6 +35,7 @@
     let _root = null, _timer = 0, _tab = 'chat', _msgs = [], _last = 0, _to = 'dan';
     let _waitFor = null;      // 她剛傳話給誰、幾點傳的：等到那個人有新的一句就收掉
     let _todo = null, _todoWho = 'rae', _todoProj = '奧瑞亞', _todoOpen = null, _map = null, _busy = false;
+    let _shows = null, _board = null, _showAt = -1, _showUrls = {}, _showImgs = {}, _showTimer = 0, _showSeq = 0, _quota = null;
     const PROJ_NAME = { Mypets: '小人' };   // 待辦小工具照資料夾取的名字，換成看得懂的
 
     // ── 連橋（跟留言板、遊戲室同一份設定） ──────────────────
@@ -123,6 +124,8 @@
             +   '<button type="button" class="wkg-tab is-on" role="tab" data-tab="chat"><span>群聊</span></button>'
             +   '<button type="button" class="wkg-tab" role="tab" data-tab="todo"><span>待辦</span><b class="wkg-n" data-n="todo" hidden></b></button>'
             +   '<button type="button" class="wkg-tab" role="tab" data-tab="map"><span>進度</span><b class="wkg-n wkg-n-hot" data-n="wait" hidden></b></button>'
+            +   '<button type="button" class="wkg-tab" role="tab" data-tab="show"><span>展示</span></button>'
+            +   '<button type="button" class="wkg-tab" role="tab" data-tab="quota"><span>額度</span></button>'
             + '</div>'
             + '<div class="wkg-pane wkg-pane-chat" data-pane="chat">'
             +   '<div class="wkg-stream">' + _msgGhost() + '</div>'
@@ -136,6 +139,8 @@
             + '</div>'
             + '<div class="wkg-pane wkg-pane-todo" data-pane="todo" hidden></div>'
             + '<div class="wkg-pane wkg-pane-map" data-pane="map" hidden></div>'
+            + '<div class="wkg-pane wkg-pane-show" data-pane="show" hidden></div>'
+            + '<div class="wkg-pane wkg-pane-quota" data-pane="quota" hidden></div>'
             + '<div class="wkg-layer" hidden><div class="wkg-layer-body"></div><div class="wkg-layer-foot" hidden></div></div>'
             + '</div>';
     }
@@ -362,6 +367,7 @@
         if (layer) { layer.hidden = true; layer.querySelector('.wkg-layer-body').innerHTML = ''; }
         _layerFoot('');
         if (_todoOpen) { _todoOpen = null; if (_tab === 'todo') _paintTodo(); }
+        if (_board || _showTimer) { _showStop(); _board = null; _showAt = -1; }
         const CW = window.ChatWindow;
         if (CW && CW.setSubPanelHead) CW.setSubPanelHead('', null);
     }
@@ -530,6 +536,231 @@
             + '<span class="wkg-node-main"><span class="wkg-node-text">' + _esc(n.text) + '</span><span class="wkg-node-who">' + _esc(n.who) + '</span></span></div>').join('') + '</div>');
     }
 
+    // ── 展示：電腦上登記的資料夾（協作 AI 交的圖、連續格的動態圖）鋪開批量看，一張張按可以／要改 ──────────
+    //   第一層＝有哪幾塊；點進去第二層＝這一塊鋪開（格子自己捲）；再點一張＝放大那一張＋兩顆鈕。
+    //   圖要帶通行碼才拿得到，所以抓成 blob 再畫；會動的畫在 canvas 上，全部共用一個計時器，離開這層就停、圖放掉。
+    function _showSub(x) { return (x.by && WHO[x.by] ? WHO[x.by].name + '・' : '') + x.n + ' 個' + (x.ok ? '・可以 ' + x.ok : '') + (x.fix ? '・要改 ' + x.fix : ''); }
+    function _paintShows() {
+        const pane = _q('[data-pane="show"]');
+        if (!pane) return;
+        if (!_shows) { pane.innerHTML = '<div class="wkg-list">' + _listGhost() + '</div>'; return; }
+        pane.innerHTML = '<div class="wkg-list">' + (_shows.length ? _shows.map(x =>
+            '<button type="button" class="wkg-card" data-show="' + _esc(x.id) + '">'
+            + '<span class="wkg-card-main"><span class="wkg-card-title">' + _esc(x.title) + '</span><span class="wkg-card-sub">' + _esc(_showSub(x)) + '</span>'
+            + '<progress class="wkg-meter" max="' + (x.n || 1) + '" value="' + (x.ok + x.fix) + '"></progress></span>'
+            + '<i class="fa-solid fa-chevron-right"></i></button>').join('') : _note('現在沒有要看的東西')) + '</div>';
+    }
+    async function _loadShows() {
+        _paintShows();
+        try { const d = await _get('part=shows'); _shows = d.shows || []; _paintShows(); }
+        catch (e) { const l = _q('[data-pane="show"] .wkg-list'); if (l) l.innerHTML = _note(/old/.test(String(e && e.message)) ? '電腦上的橋還是舊版，重開橋之後這頁才有東西' : _whyText(e)); }
+    }
+    function _showStop() {
+        clearInterval(_showTimer); _showTimer = 0; _showSeq++;
+        Object.keys(_showUrls).forEach(k => { try { URL.revokeObjectURL(_showUrls[k]); } catch (_) {} });
+        _showUrls = {}; _showImgs = {};
+    }
+    async function _showImg(file) {
+        if (_showImgs[file]) return _showImgs[file];
+        const b = _bridge(), seq = _showSeq;
+        if (!b || !_board) throw new Error('nobridge');
+        const r = await _fetchEither(b.base + '/v1/work?part=showfile&id=' + encodeURIComponent(_board.id) + '&f=' + encodeURIComponent(file), { headers: { Authorization: 'Bearer ' + b.key } });
+        if (!r.ok) throw new Error('http ' + r.status);
+        const url = URL.createObjectURL(await r.blob());
+        if (seq !== _showSeq) { URL.revokeObjectURL(url); throw new Error('gone'); }
+        _showUrls[file] = url;
+        const img = new Image();
+        _showImgs[file] = new Promise((res, rej) => { img.onload = () => res(img); img.onerror = () => rej(new Error('img')); });
+        img.src = url;
+        return _showImgs[file];
+    }
+    function _markIcon(it) {
+        const m = it.mark;
+        if (!m) return '';
+        if (m.stale) return '<span class="wkg-shw-mark is-stale" title="換過新的"><i class="fa-solid fa-rotate"></i></span>';
+        return '<span class="wkg-shw-mark is-' + m.state + '"><i class="fa-solid ' + (m.state === 'ok' ? 'fa-check' : 'fa-pen') + '"></i></span>';
+    }
+    function _stageHtml(it, big) {
+        const st = big ? (it.big || it.strip) : (it.strip || it.big);
+        if (st) return '<canvas class="wkg-shw-cv" width="' + st.w + '" height="' + st.h + '" data-file="' + _esc(st.file) + '" data-n="' + st.n + '" data-cols="' + st.cols + '" data-fps="' + st.fps + '"></canvas>';
+        return '<img class="wkg-shw-img" alt="" data-file="' + _esc(it.file) + '">';
+    }
+    function _showGridHtml() {
+        return (_board.note ? '<div class="wkg-now">' + _esc(_board.note) + '</div>' : '')
+            + '<div class="wkg-shw-grid">' + _board.items.map((it, i) =>
+                '<button type="button" class="wkg-shw-cell" data-shw="' + i + '">' + _stageHtml(it, false) + _markIcon(it)
+                + '<span class="wkg-shw-name">' + _esc(it.name) + '</span></button>').join('') + '</div>';
+    }
+    function _showGridFoot() {
+        const left = _board.n - _board.ok - _board.fix;
+        return '<span class="wkg-td-state">可以 ' + _board.ok + '・要改 ' + _board.fix + (left ? '・還沒看 ' + left : '') + '</span>'
+            + '<button type="button" class="wkg-td-btn is-main" data-shw-tell' + (_board.ok + _board.fix ? '' : ' disabled') + '><i class="fa-solid fa-paper-plane"></i>告訴丹</button>';
+    }
+    function _showOneHtml(it) {
+        const m = it.mark && !it.mark.stale ? it.mark : null;
+        return '<div class="wkg-shw-one"><div class="wkg-shw-stage">' + _stageHtml(it, true) + '</div>'
+            + '<div class="wkg-shw-nav"><button type="button" class="wkg-td-btn" data-shw-go="-1" aria-label="上一個"><i class="fa-solid fa-chevron-left"></i></button>'
+            + '<span class="wkg-shw-pos">' + (_showAt + 1) + '／' + _board.items.length + (it.mark && it.mark.stale ? '・換過新的，再看一次' : '') + '</span>'
+            + '<button type="button" class="wkg-td-btn" data-shw-go="1" aria-label="下一個"><i class="fa-solid fa-chevron-right"></i></button></div>'
+            + '<textarea class="wkg-shw-say" rows="2" maxlength="300" placeholder="要改哪裡（可以不寫）">' + _esc(m && m.say || '') + '</textarea></div>';
+    }
+    function _showOneFoot(it) {
+        const st = it.mark && !it.mark.stale ? it.mark.state : '';
+        return '<button type="button" class="wkg-td-btn wkg-shw-btn' + (st === 'fix' ? ' is-on' : '') + '" data-shw-mark="fix"><i class="fa-solid fa-pen"></i>要改</button>'
+            + '<button type="button" class="wkg-td-btn wkg-shw-btn is-main' + (st === 'ok' ? ' is-ready' : '') + '" data-shw-mark="ok"><i class="fa-solid fa-check"></i>可以</button>';
+    }
+    // 畫面上看得到的那幾格才抓圖、才動；一個計時器照各自的速度換格
+    function _showRun() {
+        clearInterval(_showTimer);
+        const body = _q('.wkg-layer-body');
+        if (!body) return;
+        const t0 = Date.now(), seq = _showSeq;
+        body.querySelectorAll('.wkg-shw-img').forEach(el => { _showImg(el.dataset.file).then(() => { if (seq === _showSeq) el.src = _showUrls[el.dataset.file]; }).catch(() => el.classList.add('is-bad')); });
+        const cvs = [...body.querySelectorAll('.wkg-shw-cv')];
+        if (!cvs.length) return;
+        const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const draw = () => {
+            if (seq !== _showSeq || !body.isConnected || _q('.wkg-layer').hidden) { clearInterval(_showTimer); return; }
+            if (document.hidden) return;
+            const box = body.getBoundingClientRect();
+            cvs.forEach(cv => {
+                const r = cv.getBoundingClientRect();
+                if (r.bottom < box.top - 40 || r.top > box.bottom + 40) return;
+                const file = cv.dataset.file;
+                if (!cv._img) {
+                    if (!cv._ask) { cv._ask = true; _showImg(file).then(img => { cv._img = img; }).catch(() => cv.classList.add('is-bad')); }
+                    return;
+                }
+                const n = +cv.dataset.n, cols = +cv.dataset.cols;
+                const f = still ? 0 : Math.floor((Date.now() - t0) / 1000 * (+cv.dataset.fps || 8)) % n;
+                if (cv._f === f) return;
+                cv._f = f;
+                const g = cv.getContext('2d');
+                g.clearRect(0, 0, cv.width, cv.height);
+                g.drawImage(cv._img, (f % cols) * cv.width, Math.floor(f / cols) * cv.height, cv.width, cv.height, 0, 0, cv.width, cv.height);
+            });
+        };
+        draw();
+        _showTimer = setInterval(draw, 100);
+    }
+    function _showPaint() {
+        const body = _q('.wkg-layer-body');
+        if (!body || !_board) return;
+        const CW = window.ChatWindow;
+        if (_showAt < 0) {
+            const top = body._gridTop || 0;
+            body.innerHTML = _showGridHtml(); _layerFoot(_showGridFoot());
+            body.scrollTop = top;
+            if (CW && CW.setSubPanelHead) CW.setSubPanelHead(_board.title, _closeLayer);
+        } else {
+            const it = _board.items[_showAt];
+            body.innerHTML = _showOneHtml(it); _layerFoot(_showOneFoot(it));
+            body.scrollTop = 0;
+            if (CW && CW.setSubPanelHead) CW.setSubPanelHead(it.name, () => { _showAt = -1; _showPaint(); });
+        }
+        _showRun();
+    }
+    async function _openShow(id) {
+        const light = (_shows || []).find(x => x.id === id);
+        _showStop(); _board = null; _showAt = -1;
+        _openLayer(light ? light.title : '展示', '<div class="wkg-shw-grid">' + _listGhost() + '</div>');
+        try {
+            const d = await _get('part=show&id=' + encodeURIComponent(id));
+            if (d.error || !d.show) throw new Error(d.error || 'old');
+            if (_q('.wkg-layer').hidden) return;
+            _board = d.show;
+            const body = _q('.wkg-layer-body'); if (body) body._gridTop = 0;
+            _showPaint();
+        } catch (e) { const body = _q('.wkg-layer-body'); if (body) body.innerHTML = _note(_whyText(e)); }
+    }
+    function _showPick(i) {
+        const body = _q('.wkg-layer-body');
+        if (body && _showAt < 0) body._gridTop = body.scrollTop;
+        _showAt = i; _showPaint();
+    }
+    async function _showMark(state) {
+        if (_busy || !_board || _showAt < 0) return;
+        const it = _board.items[_showAt], box = _q('.wkg-shw-say');
+        const cur = it.mark && !it.mark.stale ? it.mark.state : '';
+        const say = box ? box.value.trim() : '';
+        const want = cur === state && (state === 'ok' || say === (it.mark.say || '')) ? '' : state;   // 再按一次同一顆＝收回
+        _busy = true;
+        try {
+            const r = await _post({ show: _board.id, item: it.id, state: want, say: want === 'fix' ? say : '' });
+            if (r && r.error) throw new Error(r.error);
+            const at = _showAt, top = (_q('.wkg-layer-body') || {})._gridTop || 0;
+            _board = r.show;
+            const light = (_shows || []).find(x => x.id === _board.id);
+            if (light) { light.ok = _board.ok; light.fix = _board.fix; light.n = _board.n; _paintShows(); }
+            // 按了可以就往下一個沒看過的走；都看完了回格子
+            let next = at;
+            if (want === 'ok') { next = -1; for (let k = 1; k <= _board.items.length; k++) { const j = (at + k) % _board.items.length, m = _board.items[j].mark; if (!m || m.stale) { next = j; break; } } }
+            _showAt = Math.min(next, _board.items.length - 1);
+            const body = _q('.wkg-layer-body'); if (body) body._gridTop = top;
+            _showPaint();
+        } catch (e) {
+            const why = /^http|nobridge|Failed|Load/.test(String(e && e.message)) ? '沒記到：現在連不到電腦' : '沒記到：' + ((e && e.message) || '');
+            if (window.AUI && window.AUI.toast) window.AUI.toast(why); else alert(why);
+        } finally { _busy = false; }
+    }
+    function _showTellText() {
+        const fix = _board.items.filter(it => it.mark && !it.mark.stale && it.mark.state === 'fix');
+        const left = _board.n - _board.ok - _board.fix;
+        return '「' + _board.title + '」我看過了：可以 ' + _board.ok + ' 個、要改 ' + _board.fix + ' 個' + (left ? '、還沒看 ' + left + ' 個' : '') + '。'
+            + (fix.length ? '\n要改的：\n' + fix.map(it => '- ' + it.name + (it.mark.say ? '：' + it.mark.say : '')).join('\n') : '');
+    }
+    async function _showTell(btn) {
+        if (!_board || btn.disabled) return;
+        btn.disabled = true;
+        try {
+            const r = await _post({ to: 'dan', text: _showTellText() });
+            if (r && r.error) throw new Error(r.error);
+            _waitFor = { who: 'dan', at: Date.now() - 2000 };
+            _closeLayer(); _show('chat');
+        } catch (e) {
+            btn.disabled = false;
+            const why = '沒送出去：' + (/^http|nobridge|Failed|Load/.test(String(e && e.message)) ? '現在連不到電腦' : ((e && e.message) || ''));
+            if (window.AUI && window.AUI.toast) window.AUI.toast(why); else alert(why);
+        }
+    }
+
+    // ── 額度：一人一張，現在用哪顆、這個時段和這週用掉幾成、最近一天緩存命中幾成 ──────────
+    function _resetText(sec, now) {
+        const left = sec - now;
+        if (!sec || left <= 0) return '';
+        if (left < 3600) return Math.max(1, Math.round(left / 60)) + ' 分後重算';
+        if (left < 86400) return Math.round(left / 3600) + ' 小時後重算';
+        return Math.round(left / 86400) + ' 天後重算';
+    }
+    function _quotaBar(label, val, cls, tail) {
+        return '<div class="wkg-q-row"><span class="wkg-q-k">' + label + '</span><progress class="wkg-meter ' + cls + '" max="100" value="' + val + '"></progress>'
+            + '<span class="wkg-q-v">' + val + '%</span>' + (tail ? '<span class="wkg-q-tail">' + _esc(tail) + '</span>' : '') + '</div>';
+    }
+    function _paintQuota() {
+        const pane = _q('[data-pane="quota"]');
+        if (!pane) return;
+        if (!_quota) { pane.innerHTML = '<div class="wkg-list">' + _listGhost() + '</div>'; return; }
+        const now = _quota.now || Math.round(Date.now() / 1000);
+        pane.innerHTML = '<div class="wkg-list">' + (_quota.rows || []).map(r => {
+            const w = WHO[r.who] || { name: r.who, css: 'claude' };
+            const state = r.state === '到上限' ? '到上限' + (r.until ? '・' + _clock(r.until * 1000) + ' 恢復' : '') : r.state;
+            const old = r.at && now - r.at > 1800 ? ' ' + _ago(r.at * 1000, now * 1000) + '的數字' : '';
+            const bars = (r.bars || []).map(b => _quotaBar(b.k + '已用', b.used, b.used >= 85 ? 'is-hot' : '', _resetText(b.reset, now))).join('');
+            const cache = r.cache == null ? '' : _quotaBar('緩存命中', Math.round(r.cache), 'is-cache' + (r.cache < 85 ? ' is-hot' : ''), '最近一天');
+            return '<div class="wkg-card wkg-q wkg-who-' + _esc(r.who) + '">'
+                + '<div class="wkg-q-head">' + _face(r.who) + '<span class="wkg-q-name cg-hdr-' + w.css + '">' + _esc(w.name) + '</span>'
+                + (r.model ? '<span class="wkg-q-model">' + _esc(r.model) + '</span>' : '')
+                + (state ? '<span class="wkg-tag' + (r.state === '到上限' ? ' wkg-tag-hot' : '') + '">' + _esc(state) + '</span>' : '') + '</div>'
+                + (bars || cache ? bars + cache : '<div class="wkg-q-none">這邊的額度讀不到</div>')
+                + (old ? '<div class="wkg-q-none">額度是' + _esc(old) + '</div>' : '') + '</div>';
+        }).join('') + '</div>';
+    }
+    async function _loadQuota() {
+        _paintQuota();
+        try { const d = await _get('part=quota'); if (d.error) throw new Error('old'); _quota = d; _paintQuota(); }
+        catch (e) { const l = _q('[data-pane="quota"] .wkg-list'); if (l) l.innerHTML = _note(/old/.test(String(e && e.message)) ? '電腦上的橋還是舊版，重開橋之後這頁才有東西' : _whyText(e)); }
+    }
+
     // ── 換分頁、綁事件 ───────────────────────────────────
     function _show(tab) {
         _tab = tab;
@@ -537,6 +768,8 @@
         _root.querySelectorAll('.wkg-pane').forEach(p => { p.hidden = p.dataset.pane !== tab; });
         if (tab === 'todo') _loadTodo();
         else if (tab === 'map') _loadMap();
+        else if (tab === 'show') _loadShows();
+        else if (tab === 'quota') _loadQuota();
         else { const box = _q('.wkg-stream'); if (box) box.scrollTop = box.scrollHeight; _pull(false); }
     }
     function _bind() {
@@ -564,7 +797,17 @@
             const whole = e.target.closest('[data-td-done]');
             if (whole) { _todoTick(null, whole.dataset.tdDone === '1'); return; }
             const ln = e.target.closest('[data-line]');
-            if (ln) _openLine(ln.dataset.line);
+            if (ln) { _openLine(ln.dataset.line); return; }
+            const sh = e.target.closest('[data-show]');
+            if (sh) { _openShow(sh.dataset.show); return; }
+            const cell = e.target.closest('[data-shw]');
+            if (cell) { _showPick(+cell.dataset.shw); return; }
+            const go = e.target.closest('[data-shw-go]');
+            if (go && _board) { _showAt = (_showAt + (+go.dataset.shwGo) + _board.items.length) % _board.items.length; _showPaint(); return; }
+            const mk = e.target.closest('[data-shw-mark]');
+            if (mk) { _showMark(mk.dataset.shwMark); return; }
+            const tell = e.target.closest('[data-shw-tell]');
+            if (tell) _showTell(tell);
         });
         const box = _q('.wkg-input');
         if (box) {
@@ -584,6 +827,7 @@
             container.innerHTML = _shell();
             _root = container.querySelector('.wkg-root');
             _tab = 'chat'; _msgs = []; _last = 0; _waitFor = null; _todo = null; _todoOpen = null; _map = null; _busy = false;
+            _showStop(); _shows = null; _board = null; _showAt = -1; _quota = null;
             _bind();
             _pull(true).then(_tick);
         },
