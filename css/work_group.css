@@ -609,3 +609,18 @@
 /* 額度卡底下的轉接鈕 */
 #aurelia-chat-window .wkg-q-pass { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 #aurelia-chat-window .wkg-q-pass .wkg-td-btn { flex: 1; justify-content: center; min-width: 120px; }
+
+/* ── 額度頁最上面：幾點更新＋手動更新 ── */
+#aurelia-chat-window .wkg-q-top { flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 0 12px 6px; }
+#aurelia-chat-window .wkg-q-when { font-size: 12px; color: var(--dm-ink-soft); font-variant-numeric: tabular-nums; }
+#aurelia-chat-window .wkg-q-fresh { padding: 6px 12px; }
+#aurelia-chat-window .wkg-q-fresh.is-busy i { animation: wkg-turn 0.9s linear infinite; }
+@keyframes wkg-turn { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) {
+    #aurelia-chat-window .wkg-q-fresh.is-busy i { animation: none; }
+}
+
+/* ── 別的視窗問她的題：底下一排「可以／回一句」 ── */
+#aurelia-chat-window .wkg-ask-act { display: flex; gap: 8px; margin-top: 6px; }
+#aurelia-chat-window .wkg-ask-act[hidden] { display: none; }
+#aurelia-chat-window .wkg-ask-act .wkg-td-btn { padding: 8px 14px; }

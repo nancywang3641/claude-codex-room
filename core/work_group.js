@@ -37,7 +37,7 @@
     let _waitFor = null;      // 她剛傳話給誰、幾點傳的：等到那個人有新的一句就收掉
     let _out = {};            // 誰到上限了 → 幾點恢復（秒）；橋那包動態一起帶來
     let _todo = null, _todoWho = 'rae', _todoProj = '奧瑞亞', _todoOpen = null, _map = null, _busy = false;
-    let _shows = null, _board = null, _showAt = -1, _showUrls = {}, _showImgs = {}, _showTimer = 0, _showSeq = 0, _quota = null;
+    let _shows = null, _board = null, _showAt = -1, _showUrls = {}, _showImgs = {}, _showTimer = 0, _showSeq = 0, _quota = null, _quotaAt = 0, _quotaBusy = false, _asks = {};
     const PROJ_NAME = { Mypets: '小人' };   // 待辦小工具照資料夾取的名字，換成看得懂的
 
     // ── 連橋（跟留言板、遊戲室同一份設定） ──────────────────
@@ -228,6 +228,7 @@
     function _msgHtml(m) {
         if (_isBack(m)) return _foldHtml(m);
         if (m.who === 'sys') return '<div class="cg-system-line wkg-sys" data-id="' + _esc(m.id) + '">' + _esc(m.text) + '</div>';
+        if (m.kind === 'ask' && m.who === 'win') return _askHtml(m);
         if (m.who === 'win') return '<div class="cg-system-line wkg-sys" data-id="' + _esc(m.id) + '">' + _esc(m.label) + '：' + _esc(String(m.text).slice(0, 80)) + '</div>';
         const w = WHO[m.who] || { name: m.who, css: 'claude' };
         const to = m.to && WHO[m.to] && m.to !== m.who ? '<span class="wkg-hdr-to">對' + _esc(WHO[m.to].name) + '</span>' : '';
@@ -241,6 +242,43 @@
         return '<div class="cg-bubble-wrap cg-from-' + w.css + ' wkg-msg wkg-who-' + _esc(m.who) + '" data-id="' + _esc(m.id) + '">'
              + '<div class="cg-bubble-hdr cg-hdr-' + w.css + ' wkg-hdr">' + _face(m.who) + '<span class="cg-hdr-name">' + _esc(w.name) + '</span>' + to
              + '<span class="wkg-hdr-at">' + _clock(m.at) + '</span></div>' + body + '</div>';
+    }
+    // 別的視窗停下來問她的題：照那個窗寫的排版，還開著的底下放「可以」「回一句」（回了那個窗就當成她打的字收進去）
+    function _askHtml(m) {
+        const more = m.more ? '<button type="button" class="wkg-more" data-more="' + _esc(m.id) + '">看全文</button>' : '';
+        const r = _rich('win', m.text);
+        return '<div class="cg-bubble-wrap cg-from-claude wkg-msg wkg-ask" data-id="' + _esc(m.id) + '">'
+             + '<div class="cg-bubble-hdr cg-hdr-claude wkg-hdr"><span class="cg-hdr-name">' + _esc(m.label) + '</span><span class="wkg-hdr-to">問妳</span>'
+             + '<span class="wkg-hdr-at">' + _clock(m.at) + '</span></div>'
+             + '<div class="cg-bubble cg-from-claude' + (r.md ? ' claude-bubble-md' : '') + '">' + r.html + more + '</div>'
+             + '<div class="wkg-ask-act" data-ask="' + _esc(m.id) + '" data-ask-who="' + _esc(m.label) + '"' + (_asks[m.id] ? '' : ' hidden') + '>'
+             + '<button type="button" class="wkg-td-btn is-main" data-ask-yes><i class="fa-solid fa-check"></i>可以</button>'
+             + '<button type="button" class="wkg-td-btn" data-ask-say><i class="fa-solid fa-pen"></i>回一句</button></div></div>';
+    }
+    function _paintAsks(ids) {
+        _asks = {};
+        (Array.isArray(ids) ? ids : []).forEach(id => { _asks[id] = 1; });
+        if (_root) _root.querySelectorAll('.wkg-ask-act').forEach(el => { el.hidden = !_asks[el.dataset.ask]; });
+    }
+    async function _askReply(bar, text) {
+        const btns = bar.querySelectorAll('button');
+        if (btns[0] && btns[0].disabled) return;
+        btns.forEach(b => { b.disabled = true; });
+        try {
+            const r = await _post({ reply: bar.dataset.ask, text: text });
+            if (r && r.error) throw new Error(r.error);
+            bar.hidden = true; delete _asks[bar.dataset.ask];
+            await _pull(false);
+        } catch (e) {
+            btns.forEach(b => { b.disabled = false; });
+            const why = '沒送出去：' + (/^http|nobridge|Failed|Load/.test(String(e && e.message)) ? '現在連不到電腦' : ((e && e.message) || ''));
+            if (window.AUI && window.AUI.toast) window.AUI.toast(why); else alert(why);
+        }
+    }
+    async function _askSay(bar) {
+        const ask = '回' + (bar.dataset.askWho || '那個視窗') + '一句';
+        const text = window.AUI && window.AUI.prompt ? await window.AUI.prompt(ask, '') : window.prompt(ask, '');
+        if (text && String(text).trim()) _askReply(bar, String(text).trim());
     }
     // 話裡提到的待辦（「第 523 條」「#523」）變成一顆可以點的：點了開那一條的每一步。
     //   在畫好的節點上找字，不碰連結、程式碼、按鈕裡的；做過的不再做（每次補畫新訊息都會整區再掃一次）。
@@ -325,7 +363,9 @@
             if (_msgs.length) _last = _msgs[_msgs.length - 1].at;
             if (_waitFor && (fresh.some(m => (m.who === _waitFor.who || m.who === 'sys') && m.at >= _waitFor.at) || Date.now() - _waitFor.at > WAIT_MAX_MS)) _waitFor = null;
             _paintPin(d); _paintCounts(d); _paintOut(d.out);
+            _asks = {}; (d.asks || []).forEach(id => { _asks[id] = 1; });
             if (first) _paintStream(null); else if (fresh.length) _paintStream(fresh); else _paintWaiting();
+            _paintAsks(d.asks);
         } catch (e) {
             if (first) {
                 const box = _q('.wkg-stream'), pin = _q('.wkg-pin');
@@ -757,12 +797,14 @@
     function _paintQuota() {
         const pane = _q('[data-pane="quota"]');
         if (!pane) return;
+        const top = '<div class="wkg-q-top"><span class="wkg-q-when">' + (_quotaBusy ? '更新中' : (_quotaAt ? _clock(_quotaAt) + ' 更新' : '')) + '</span>'
+            + '<button type="button" class="wkg-td-btn wkg-q-fresh' + (_quotaBusy ? ' is-busy' : '') + '" data-q-fresh' + (_quotaBusy ? ' disabled' : '') + '><i class="fa-solid fa-rotate"></i>更新</button></div>';
         if (!_quota) { pane.innerHTML = '<div class="wkg-list">' + _listGhost() + '</div>'; return; }
         const now = _quota.now || Math.round(Date.now() / 1000);
-        pane.innerHTML = '<div class="wkg-list">' + (_quota.rows || []).map(r => {
+        pane.innerHTML = top + '<div class="wkg-list">' + (_quota.rows || []).map(r => {
             const w = WHO[r.who] || { name: r.who, css: 'claude' };
             const state = r.state === '到上限' ? '到上限' + (r.until ? '・' + _clock(r.until * 1000) + ' 恢復' : '') : r.state;
-            const old = r.at && now - r.at > 1800 ? ' ' + _ago(r.at * 1000, now * 1000) + '的數字' : '';
+            const old = r.at && now - r.at > 1800 ? _ago(r.at * 1000, now * 1000) : '';
             const bars = (r.bars || []).map(b => _quotaBar(b.k + '已用', b.used, b.used >= 85 ? 'is-hot' : '', _resetText(b.reset, now))).join('');
             const cache = r.cache == null ? '' : _quotaBar('緩存命中', Math.round(r.cache), 'is-cache' + (r.cache < 85 ? ' is-hot' : ''), '最近一天');
             return '<div class="wkg-card wkg-q wkg-who-' + _esc(r.who) + '">'
@@ -770,7 +812,7 @@
                 + (r.model ? '<span class="wkg-q-model">' + _esc(r.model) + '</span>' : '')
                 + (state ? '<span class="wkg-tag' + (r.state === '到上限' ? ' wkg-tag-hot' : '') + '">' + _esc(state) + '</span>' : '') + '</div>'
                 + (bars || cache ? bars + cache : '<div class="wkg-q-none">這邊的額度讀不到</div>')
-                + (old ? '<div class="wkg-q-none">額度是' + _esc(old) + '</div>' : '')
+                + (old ? '<div class="wkg-q-none">最後一次用是 ' + _esc(old) + '</div>' : '')
                 + _passHtml(r) + '</div>';
         }).join('') + '</div>';
     }
@@ -802,10 +844,21 @@
             if (window.AUI && window.AUI.toast) window.AUI.toast(why); else alert(why);
         }
     }
-    async function _loadQuota() {
+    // fresh＝她按「更新」：請電腦那邊現在重算一次（緩存重算、Nova 的額度重問），不拿兩分鐘內算好的
+    async function _loadQuota(fresh) {
+        if (_quotaBusy) return;
+        _quotaBusy = true;
         _paintQuota();
-        try { const d = await _get('part=quota'); if (d.error) throw new Error('old'); _quota = d; _paintQuota(); }
-        catch (e) { const l = _q('[data-pane="quota"] .wkg-list'); if (l) l.innerHTML = _note(/old/.test(String(e && e.message)) ? '電腦上的橋還是舊版，重開橋之後這頁才有東西' : _whyText(e)); }
+        let why = '';
+        try { const d = await _get('part=quota' + (fresh ? '&fresh=1' : '')); if (d.error) throw new Error('old'); _quota = d; _quotaAt = Date.now(); }
+        catch (e) { why = /old/.test(String(e && e.message)) ? '電腦上的橋還是舊版，重開橋之後這頁才有東西' : _whyText(e); }
+        _quotaBusy = false;
+        if (!_root) return;
+        _paintQuota();
+        if (!why) return;
+        const l = _q('[data-pane="quota"] .wkg-list');
+        if (!_quota) { if (l) l.innerHTML = _note(why); }
+        else if (window.AUI && window.AUI.toast) window.AUI.toast('沒更新到：' + why);
     }
 
     // ── 換分頁、綁事件 ───────────────────────────────────
@@ -855,6 +908,12 @@
             if (mk) { _showMark(mk.dataset.shwMark); return; }
             const tell = e.target.closest('[data-shw-tell]');
             if (tell) { _showTell(tell); return; }
+            const qf = e.target.closest('[data-q-fresh]');
+            if (qf) { _loadQuota(true); return; }
+            const ay = e.target.closest('[data-ask-yes]');
+            if (ay) { _askReply(ay.closest('.wkg-ask-act'), ''); return; }
+            const as = e.target.closest('[data-ask-say]');
+            if (as) { _askSay(as.closest('.wkg-ask-act')); return; }
             const pass = e.target.closest('[data-pass-to]');
             if (pass) _pass(pass);
         });
@@ -876,7 +935,7 @@
             container.innerHTML = _shell();
             _root = container.querySelector('.wkg-root');
             _tab = 'chat'; _msgs = []; _last = 0; _waitFor = null; _todo = null; _todoOpen = null; _map = null; _busy = false;
-            _showStop(); _shows = null; _board = null; _showAt = -1; _quota = null; _out = {};
+            _showStop(); _shows = null; _board = null; _showAt = -1; _quota = null; _quotaAt = 0; _quotaBusy = false; _asks = {}; _out = {};
             _bind();
             _pull(true).then(_tick);
         },
