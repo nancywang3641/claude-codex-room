@@ -7,7 +7,8 @@
 //
 // 樣子：泡泡、名字列直接用群聊那套 class（cg-bubble-wrap／cg-bubble-hdr／cg-bubble），木牌顏色用宿舍那組 --dm-*；
 //   這支自己的 class 一律 wkg- 開頭。整頁固定在子面板裡不往下長：只有對話那格、清單那格自己捲。
-// 傳話只開放給阿洛和 Nova：橋替她叫 wb.mjs say（跟電腦面板打字同一條路），這頁不自己寫任何紀錄。
+// 傳話：橋替她叫 wb.mjs say（跟電腦面板打字同一條路），這頁不自己寫任何紀錄。阿洛、Nova 由工作檯直接叫；
+//   給丹的那句由電腦上的工作檯面板送進專案主窗（要 Claude App 開著），丹回完面板把回覆記回工作檯。
 // 一個計時器：開著、看得到、在群聊那頁才每 15 秒拉一次新的；等回覆時 4 秒一次；離開就停。
 // ============================================================
 (function () {
@@ -25,13 +26,13 @@
         nova: { name: 'Nova', css: 'nova' },
         rae:  { name: '妳',   css: 'rae' },
     };
-    const SAY_TO = ['aluo', 'nova'];
+    const SAY_TO = ['dan', 'aluo', 'nova'];
     const POLL_MS = 15000, POLL_WAIT_MS = 4000, WAIT_MAX_MS = 20 * 60 * 1000;
     const STATUS_TXT = { '在做': '在做', '交件': '交件了，等丹驗', '退回': '退回重做', '排隊': '排隊中' };
     const TODO_TABS = [['rae', '妳的'], ['decide', '要決定'], ['dan', '丹的']];
     const STATE_ICON = { done: 'fa-circle-check', doing: 'fa-circle-half-stroke', todo: 'fa-circle' };
 
-    let _root = null, _timer = 0, _tab = 'chat', _msgs = [], _last = 0, _to = 'aluo';
+    let _root = null, _timer = 0, _tab = 'chat', _msgs = [], _last = 0, _to = 'dan';
     let _waitFor = null;      // 她剛傳話給誰、幾點傳的：等到那個人有新的一句就收掉
     let _todo = null, _todoWho = 'rae', _map = null, _busy = false;
 
