@@ -600,6 +600,23 @@
 #aurelia-chat-window .nb-picked .claude-bubble,
 #aurelia-chat-window .nb-picked .cg-bubble { filter: brightness(0.92); }
 
+/* 用滑鼠的裝置：泡泡裡的字可以拖著圈選（複製一小段用）。宿主頁全站擋圈選，只放行算出來是 text 的元素，
+   而子元素的 auto 算出來還是 auto，所以連裡面每一層都寫。右鍵照舊叫小窗；有圈到字時右鍵交還瀏覽器（notebook.js）。 */
+@media (hover: hover) and (pointer: fine) {
+    #aurelia-chat-window .claude-bubble, #aurelia-chat-window .claude-bubble *,
+    #aurelia-chat-window .cg-bubble, #aurelia-chat-window .cg-bubble *,
+    #aurelia-chat-window .wkg-full, #aurelia-chat-window .wkg-full * {
+        -webkit-user-select: text;
+        user-select: text;
+    }
+    #aurelia-chat-window .claude-bubble button, #aurelia-chat-window .claude-bubble button *,
+    #aurelia-chat-window .cg-bubble button, #aurelia-chat-window .cg-bubble button *,
+    #aurelia-chat-window .claude-bubble summary, #aurelia-chat-window .cg-bubble summary {
+        -webkit-user-select: none;
+        user-select: none;
+    }
+}
+
 /* 手機上長按是叫小窗，不是選字（要字就按「複製」） */
 @media (pointer: coarse) {
     #aurelia-chat-window .claude-bubble-wrap,

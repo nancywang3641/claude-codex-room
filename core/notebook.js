@@ -917,6 +917,9 @@
         stream.addEventListener('contextmenu', ev => {
             const wrap = _msgOf(ev.target);
             if (!wrap || ev.target.closest('a, input, textarea')) return;
+            // 這一則裡有圈到字：右鍵交還瀏覽器（複製），不叫小窗
+            const sel = window.getSelection && window.getSelection();
+            if (sel && !sel.isCollapsed && sel.anchorNode && wrap.contains(sel.anchorNode)) { cancel(); return; }
             ev.preventDefault();
             cancel();
             _openMenu(wrap, ev.target.closest('.claude-voice'));

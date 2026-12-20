@@ -34,7 +34,8 @@
 
     let _root = null, _timer = 0, _tab = 'chat', _msgs = [], _last = 0, _to = 'dan';
     let _waitFor = null;      // 她剛傳話給誰、幾點傳的：等到那個人有新的一句就收掉
-    let _todo = null, _todoWho = 'rae', _map = null, _busy = false;
+    let _todo = null, _todoWho = 'rae', _todoProj = '奧瑞亞', _todoOpen = null, _map = null, _busy = false;
+    const PROJ_NAME = { Mypets: '小人' };   // 待辦小工具照資料夾取的名字，換成看得懂的
 
     // ── 連橋（跟留言板、遊戲室同一份設定） ──────────────────
     function _bridge() {
@@ -86,6 +87,14 @@
     // ── 小工具 ───────────────────────────────────────────
     function _esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
     function _text(s) { return _esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>'); }
+    // 協作 AI 的話照格式畫（粗體、清單、程式碼）：借宿舍私聊那支，酒館走 showdown、手機走留言板那支小的，兩條都消毒過。
+    //   拿不到那支、或它丟例外就回 null，呼叫的地方退回 _text 的純文字。她自己打的字不過這裡。
+    function _md(s) {
+        const room = window.VoidClaudeRoom;
+        if (!room || typeof room.markdownToSafeHtml !== 'function') return null;
+        try { const h = room.markdownToSafeHtml(String(s == null ? '' : s)); return (h === null || h === undefined) ? null : h; } catch (e) { return null; }
+    }
+    function _rich(who, s) { const h = who === 'rae' ? null : _md(s); return h === null ? { html: _text(s), md: false } : { html: h, md: true }; }
     function _pad(n) { return (n < 10 ? '0' : '') + n; }
     function _clock(at) { const d = new Date(at); return _pad(d.getHours()) + ':' + _pad(d.getMinutes()); }
     function _dayKey(at) { const d = new Date(at); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
@@ -127,7 +136,7 @@
             + '</div>'
             + '<div class="wkg-pane wkg-pane-todo" data-pane="todo" hidden></div>'
             + '<div class="wkg-pane wkg-pane-map" data-pane="map" hidden></div>'
-            + '<div class="wkg-layer" hidden><div class="wkg-layer-body"></div></div>'
+            + '<div class="wkg-layer" hidden><div class="wkg-layer-body"></div><div class="wkg-layer-foot" hidden></div></div>'
             + '</div>';
     }
     // 還沒拿到資料時先放跟內容同形狀的灰條，拿到了就地換掉（不是整片空白等一下再出現）
@@ -178,7 +187,8 @@
         const w = WHO[m.who] || { name: m.who, css: 'claude' };
         const to = m.to && WHO[m.to] && m.to !== m.who ? '<span class="wkg-hdr-to">對' + _esc(WHO[m.to].name) + '</span>' : '';
         const more = m.more ? '<button type="button" class="wkg-more" data-more="' + _esc(m.id) + '">看全文</button>' : '';
-        const body = '<div class="cg-bubble cg-from-' + w.css + '">' + _text(m.text) + (m.more ? '…' : '') + more + '</div>';
+        const r = _rich(m.who, m.more ? String(m.text) + '…' : m.text);
+        const body = '<div class="cg-bubble cg-from-' + w.css + (r.md ? ' claude-bubble-md' : '') + '">' + r.html + more + '</div>';
         if (m.who === 'rae') {
             return '<div class="cg-bubble-wrap cg-from-rae wkg-msg" data-id="' + _esc(m.id) + '">'
                  + '<div class="cg-bubble-hdr wkg-hdr">' + to + '<span class="wkg-hdr-at">' + _clock(m.at) + '</span></div>' + body + '</div>';
@@ -186,6 +196,39 @@
         return '<div class="cg-bubble-wrap cg-from-' + w.css + ' wkg-msg wkg-who-' + _esc(m.who) + '" data-id="' + _esc(m.id) + '">'
              + '<div class="cg-bubble-hdr cg-hdr-' + w.css + ' wkg-hdr">' + _face(m.who) + '<span class="cg-hdr-name">' + _esc(w.name) + '</span>' + to
              + '<span class="wkg-hdr-at">' + _clock(m.at) + '</span></div>' + body + '</div>';
+    }
+    // 話裡提到的待辦（「第 523 條」「#523」）變成一顆可以點的：點了開那一條的每一步。
+    //   在畫好的節點上找字，不碰連結、程式碼、按鈕裡的；做過的不再做（每次補畫新訊息都會整區再掃一次）。
+    //   不用往回看的寫法（舊一點的 iPhone 不認，整支檔會載不起來）：# 前面那個字自己抓起來再放回去。
+    const REF_RE = /第\s?(\d{1,4})\s?條|(^|[^\w&#])#(\d{2,4})(?!\d)/g;
+    function _linkRefs(root) {
+        if (!root) return;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const hits = [];
+        while (walker.nextNode()) {
+            const n = walker.currentNode;
+            if (!n.nodeValue || n.nodeValue.length < 3 || !/[條#]/.test(n.nodeValue)) continue;
+            const p = n.parentElement;
+            if (!p || p.closest('a, code, pre, button, .wkg-hdr, .wkg-day, .cg-system-line')) continue;
+            if (!p.closest('.cg-bubble, .wkg-full, .wkg-td-lead')) continue;   // 一步一列那種整列是打勾鈕，裡面不放
+            REF_RE.lastIndex = 0;
+            if (REF_RE.test(n.nodeValue)) hits.push(n);
+        }
+        hits.forEach(n => {
+            const s = n.nodeValue, frag = document.createDocumentFragment();
+            let last = 0, m;
+            REF_RE.lastIndex = 0;
+            while ((m = REF_RE.exec(s)) !== null) {
+                const pre = m[1] ? '' : (m[2] || '');
+                if (m.index + pre.length > last) frag.appendChild(document.createTextNode(s.slice(last, m.index + pre.length)));
+                const b = document.createElement('button');
+                b.type = 'button'; b.className = 'wkg-ref'; b.dataset.ref = m[1] || m[3]; b.textContent = m[0].slice(pre.length);
+                frag.appendChild(b);
+                last = m.index + m[0].length;
+            }
+            if (last < s.length) frag.appendChild(document.createTextNode(s.slice(last)));
+            n.parentNode.replaceChild(frag, n);
+        });
     }
     function _paintStream(fresh) {
         const box = _q('.wkg-stream');
@@ -196,6 +239,7 @@
             _msgs.forEach(m => { const k = _dayKey(m.at); if (k !== day) { day = k; h += '<div class="wkg-day"><span>' + _dayText(m.at) + '</span></div>'; } h += _msgHtml(m); });
             box.innerHTML = h || _note('還沒有人說話');
             box.dataset.day = day;
+            _linkRefs(box);
             box.scrollTop = box.scrollHeight;
         } else {
             let h = '', day = box.dataset.day || '';
@@ -205,6 +249,7 @@
             if (empty) empty.remove();
             const wait = box.querySelector('.wkg-waiting');
             if (wait) wait.insertAdjacentHTML('beforebegin', h); else box.insertAdjacentHTML('beforeend', h);
+            _linkRefs(box);
             if (nearBottom) box.scrollTop = box.scrollHeight;
         }
         _paintWaiting();
@@ -274,29 +319,39 @@
     function _grow(box) { box.style.height = 'auto'; box.style.height = Math.min(120, box.scrollHeight) + 'px'; }
 
     // ── 第二層（全文、一條待辦、一條進度線）：蓋住分頁和內容，返回鈕用子面板頂列那顆 ──
-    function _openLayer(title, html) {
+    function _openLayer(title, html, foot) {
         const layer = _q('.wkg-layer');
         if (!layer) return;
         layer.querySelector('.wkg-layer-body').innerHTML = html;
+        _layerFoot(foot || '');
+        _linkRefs(layer.querySelector('.wkg-layer-body'));
         layer.hidden = false;
         layer.querySelector('.wkg-layer-body').scrollTop = 0;
         const CW = window.ChatWindow;
         if (CW && CW.setSubPanelHead) CW.setSubPanelHead(title, _closeLayer);
     }
+    function _layerFoot(html) {
+        const f = _q('.wkg-layer-foot');
+        if (f) { f.innerHTML = html; f.hidden = !html; }
+    }
     function _closeLayer() {
         const layer = _q('.wkg-layer');
         if (layer) { layer.hidden = true; layer.querySelector('.wkg-layer-body').innerHTML = ''; }
+        _layerFoot('');
+        if (_todoOpen) { _todoOpen = null; if (_tab === 'todo') _paintTodo(); }
         const CW = window.ChatWindow;
         if (CW && CW.setSubPanelHead) CW.setSubPanelHead('', null);
     }
     async function _openFull(id) {
         const m = _msgs.find(x => x.id === id);
         const w = m && WHO[m.who] ? WHO[m.who].name : '';
-        _openLayer(w ? w + '說的' : '全文', '<div class="wkg-full">' + _text(m ? m.text : '') + '</div>' + _listGhost());
+        const who = m ? m.who : '';
+        const full = function (t) { const r = _rich(who, t); return '<div class="wkg-full' + (r.md ? ' claude-bubble-md' : '') + '">' + r.html + '</div>'; };
+        _openLayer(w ? w + '說的' : '全文', full(m ? m.text : '') + _listGhost());
         try {
             const d = await _get('part=msg&id=' + encodeURIComponent(id));
             const body = _q('.wkg-layer-body');
-            if (body && !_q('.wkg-layer').hidden) body.innerHTML = '<div class="wkg-full">' + _text(d.text || d.error || '') + '</div>';
+            if (body && !_q('.wkg-layer').hidden) { body.innerHTML = full(d.text || d.error || ''); _linkRefs(body); }
         } catch (e) {
             const body = _q('.wkg-layer-body');
             if (body) body.innerHTML = '<div class="wkg-full">' + _text(m ? m.text : '') + '</div>' + _note(_whyText(e));
@@ -307,17 +362,112 @@
     function _paintTodo() {
         const pane = _q('[data-pane="todo"]');
         if (!pane) return;
-        const all = (_todo && _todo.items) || [];
-        const chips = '<div class="wkg-chips">' + TODO_TABS.map(t => {
+        const every = (_todo && _todo.items) || [];
+        // 專案那排：只有一個專案（或舊版的橋沒給專案）就不畫
+        const projs = [];
+        every.forEach(i => { const p = i.project || ''; if (p && projs.indexOf(p) < 0) projs.push(p); });
+        const cnt = p => every.filter(i => i.project === p).length;
+        projs.sort((a, b) => (b === '奧瑞亞') - (a === '奧瑞亞') || cnt(b) - cnt(a));   // 主專案排第一，其餘條數多的在前
+        if (projs.length && projs.indexOf(_todoProj) < 0) _todoProj = projs[0];
+        const all = projs.length ? every.filter(i => i.project === _todoProj) : every;
+        const projRow = projs.length > 1 ? '<div class="wkg-chips wkg-projs">' + projs.map(p =>
+            '<button type="button" class="wkg-chip' + (p === _todoProj ? ' is-on' : '') + '" data-proj="' + _esc(p) + '">' + _esc(PROJ_NAME[p] || p)
+            + '<b>' + every.filter(i => i.project === p).length + '</b></button>').join('') + '</div>' : '';
+        const chips = projRow + '<div class="wkg-chips">' + TODO_TABS.map(t => {
             const n = all.filter(i => i.who === t[0]).length;
             return '<button type="button" class="wkg-chip' + (t[0] === _todoWho ? ' is-on' : '') + '" data-who="' + t[0] + '">' + t[1] + '<b>' + n + '</b></button>';
         }).join('') + '</div>';
         if (!_todo) { pane.innerHTML = chips + '<div class="wkg-list">' + _listGhost() + '</div>'; return; }
         const list = all.filter(i => i.who === _todoWho);
-        pane.innerHTML = chips + '<div class="wkg-list">' + (list.length ? list.map(i =>
-            '<button type="button" class="wkg-card wkg-todo" data-todo="' + _esc(i.id) + '"><span class="wkg-card-no">#' + _esc(i.id) + '</span>'
-            + '<span class="wkg-card-main"><span class="wkg-card-title">' + _esc(i.title) + '</span><span class="wkg-card-sub">' + _esc(i.text) + '</span></span>'
-            + '<i class="fa-solid fa-chevron-right"></i></button>').join('') : _note('這一類沒有待辦')) + '</div>';
+        const keep = pane.querySelector('.wkg-list');
+        const top = keep ? keep.scrollTop : 0;
+        pane.innerHTML = chips + '<div class="wkg-list">' + (list.length ? list.map(i => {
+            // 清單只放短標題和做到第幾步；整段內容點進去一步一列看（舊版的橋沒有步數，照舊放兩行內容）
+            const sub = i.n ? '<span class="wkg-card-sub">' + i.n + ' 步' + (i.ok ? '・勾了 ' + i.ok : '') + '</span><progress class="wkg-meter" max="' + i.n + '" value="' + (i.ok || 0) + '"></progress>'
+                : '<span class="wkg-card-sub">' + _esc(i.lead != null ? i.lead : i.text) + '</span>';
+            return '<button type="button" class="wkg-card wkg-todo" data-todo="' + _esc(i.id) + '"><span class="wkg-card-no">#' + _esc(i.id) + '</span>'
+                + '<span class="wkg-card-main"><span class="wkg-card-title">' + _esc(i.title) + '</span>' + sub + '</span>'
+                + '<i class="fa-solid fa-chevron-right"></i></button>';
+        }).join('') : _note('這一類沒有待辦')) + '</div>';
+        const now = pane.querySelector('.wkg-list');
+        if (now && top) now.scrollTop = top;
+    }
+    // 一條待辦點進去：一步一列、每列前面一個勾；最下面固定一顆「整條做完」（做完的變成「放回去」）
+    function _todoHtml(it) {
+        const lead = it.lead ? '<div class="wkg-now wkg-td-lead">' + _text(it.lead) + '</div>' : '';
+        const steps = (it.steps || []).length ? '<div class="wkg-steps">' + it.steps.map(s =>
+            '<button type="button" class="wkg-step' + (s.done ? ' is-done' : '') + '" data-step="' + s.n + '" aria-pressed="' + (s.done ? 'true' : 'false') + '">'
+            + '<span class="wkg-box"><i class="fa-solid fa-check"></i></span><span class="wkg-step-text">' + _text(s.text) + '</span></button>').join('') + '</div>' : '';
+        const ans = it.answer ? '<div class="wkg-td-ans"><i class="fa-solid fa-reply"></i><span>妳回過：' + _esc(it.answer) + '</span></div>' : '';
+        return lead + steps + ans;
+    }
+    function _todoFoot(it) {
+        const n = (it.steps || []).length, ok = (it.steps || []).filter(s => s.done).length;
+        if (it.done) return '<span class="wkg-td-state"><i class="fa-solid fa-circle-check"></i>這條勾掉了</span><button type="button" class="wkg-td-btn" data-td-done="0">放回去</button>';
+        return '<span class="wkg-td-state">' + (n ? '勾了 ' + ok + '／' + n + ' 步' : '') + '</span>'
+            + '<button type="button" class="wkg-td-btn is-main' + (n && ok === n ? ' is-ready' : '') + '" data-td-done="1"><i class="fa-solid fa-check"></i>整條做完</button>';
+    }
+    function _todoPaint(it) {
+        const body = _q('.wkg-layer-body');
+        if (!body || _q('.wkg-layer').hidden || !_todoOpen || String(_todoOpen.id) !== String(it.id)) return;
+        _todoOpen = it;
+        const top = body.scrollTop;
+        body.innerHTML = _todoHtml(it);
+        _linkRefs(body);
+        body.scrollTop = top;
+        _layerFoot(_todoFoot(it));
+    }
+    // 清單上那一張跟著改（步數、勾掉的拿掉、放回去的等下次重讀）
+    function _todoSync(it) {
+        if (!_todo || !_todo.items) return;
+        const k = _todo.items.findIndex(i => String(i.id) === String(it.id));
+        if (it.done) { if (k >= 0) _todo.items.splice(k, 1); return; }
+        const row = { id: String(it.id), who: it.who, project: it.project, title: it.title, lead: String(it.lead || '').slice(0, 90),
+                      n: (it.steps || []).length, ok: (it.steps || []).filter(s => s.done).length };
+        if (k >= 0) _todo.items[k] = row; else _todo.items.unshift(row);
+    }
+    async function _openTodo(id) {
+        const light = ((_todo && _todo.items) || []).find(i => String(i.id) === String(id));
+        _todoOpen = { id: String(id) };
+        _openLayer('#' + id + (light ? ' ' + light.title : ''), _listGhost());
+        try {
+            const d = await _get('part=todo&id=' + encodeURIComponent(id));
+            if (!_todoOpen || _todoOpen.id !== String(id)) return;
+            if (d && d.item) {
+                const CW = window.ChatWindow;
+                if (!light && CW && CW.setSubPanelHead) CW.setSubPanelHead('#' + id + ' ' + d.item.title, _closeLayer);
+                _todoPaint(d.item);
+            } else {
+                // 舊版的橋：沒有一步一步，只有清單裡那段字
+                const body = _q('.wkg-layer-body');
+                if (body) body.innerHTML = (light && light.text ? '<div class="wkg-full">' + _text(light.text) + '</div>' : '')
+                    + _note(d && d.error && !d.items ? d.error : '電腦上的橋重開之後，這裡才會一步一列、可以打勾。');
+            }
+        } catch (e) {
+            const body = _q('.wkg-layer-body');
+            if (body && _todoOpen && _todoOpen.id === String(id)) body.innerHTML = _note(_whyText(e));
+        }
+    }
+    let _ticking = false;
+    async function _todoTick(step, want) {
+        const it = _todoOpen;
+        if (!it || !it.title || _ticking) return;
+        const s = step == null ? null : (it.steps || []).find(x => String(x.n) === String(step));
+        if (step != null && !s) return;
+        _ticking = true;
+        // 先照按的畫出來，橋回了再對一次；沒成就退回去
+        const btn = s ? _q('.wkg-step[data-step="' + s.n + '"]') : null;
+        if (btn) { btn.classList.toggle('is-done', want); btn.setAttribute('aria-pressed', want ? 'true' : 'false'); }
+        const undo = () => { if (btn) { btn.classList.toggle('is-done', !want); btn.setAttribute('aria-pressed', want ? 'false' : 'true'); } };
+        const say = (why) => { if (window.AUI && window.AUI.toast) window.AUI.toast(why); else { const f = _q('.wkg-td-state'); if (f) f.textContent = why; } };
+        try {
+            const body = { todo: it.id, done: want };
+            if (s) { body.step = s.n; body.sig = String(s.text || '').slice(0, 24); }
+            const r = await _post(body);
+            if (r && r.ok && r.item) { _todoSync(r.item); _todoPaint(r.item); }
+            else { undo(); say(r && r.error === '要選對誰說' ? '電腦上的橋還是舊版，重開橋之後才能打勾。' : ((r && r.error) || '沒勾成，再按一次')); }
+        } catch (e) { undo(); say(_whyText(e)); }
+        _ticking = false;
     }
     async function _loadTodo() {
         _paintTodo();
@@ -381,13 +531,15 @@
             }
             if (e.target.closest('.wkg-send')) { _send(); return; }
             const chip = e.target.closest('.wkg-chip');
-            if (chip) { _todoWho = chip.dataset.who; _paintTodo(); return; }
+            if (chip) { if (chip.dataset.proj) _todoProj = chip.dataset.proj; else _todoWho = chip.dataset.who; _paintTodo(); return; }
             const td = e.target.closest('[data-todo]');
-            if (td) {
-                const it = ((_todo && _todo.items) || []).find(i => String(i.id) === td.dataset.todo);
-                if (it) _openLayer('#' + it.id + ' ' + it.title, '<div class="wkg-full">' + _text(it.text) + '</div>');
-                return;
-            }
+            if (td) { _openTodo(td.dataset.todo); return; }
+            const ref = e.target.closest('.wkg-ref');
+            if (ref) { _openTodo(ref.dataset.ref); return; }
+            const st = e.target.closest('.wkg-step');
+            if (st) { _todoTick(st.dataset.step, !st.classList.contains('is-done')); return; }
+            const whole = e.target.closest('[data-td-done]');
+            if (whole) { _todoTick(null, whole.dataset.tdDone === '1'); return; }
             const ln = e.target.closest('[data-line]');
             if (ln) _openLine(ln.dataset.line);
         });
@@ -408,7 +560,7 @@
             clearTimeout(_timer);
             container.innerHTML = _shell();
             _root = container.querySelector('.wkg-root');
-            _tab = 'chat'; _msgs = []; _last = 0; _waitFor = null; _todo = null; _map = null; _busy = false;
+            _tab = 'chat'; _msgs = []; _last = 0; _waitFor = null; _todo = null; _todoOpen = null; _map = null; _busy = false;
             _bind();
             _pull(true).then(_tick);
         },
