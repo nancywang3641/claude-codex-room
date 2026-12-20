@@ -38,6 +38,9 @@
     let _out = {};            // 誰到上限了 → 幾點恢復（秒）；橋那包動態一起帶來
     let _todo = null, _todoWho = 'rae', _todoProj = '奧瑞亞', _todoOpen = null, _map = null, _busy = false;
     let _shows = null, _board = null, _showAt = -1, _showUrls = {}, _showImgs = {}, _showTimer = 0, _showSeq = 0, _quota = null, _quotaAt = 0, _quotaBusy = false, _asks = {};
+    let _plan = null, _doing = [];   // 等回覆時看得到做到哪：丹這一輪的步驟（橋從主窗的紀錄讀的）、阿洛和 Nova 剛做的那一步
+    let _picks = [], _upUrls = {}, _upSeq = 0;   // 要跟這句一起送的圖（data: 網址）；動態裡她貼過的圖（檔名 → blob 網址）
+    const PICK_MAX = 4, PICK_SIDE = 1600, PICK_KEEP = 1200000;   // 一句最多幾張；長邊超過就縮；小於這麼大的原檔照送
     const PROJ_NAME = { Mypets: '小人' };   // 待辦小工具照資料夾取的名字，換成看得懂的
 
     // ── 連橋（跟留言板、遊戲室同一份設定） ──────────────────
@@ -136,7 +139,10 @@
             +       SAY_TO.concat('all').map(w => '<button type="button" class="wkg-to-btn' + (w === _to ? ' is-on' : '') + '" role="radio" data-to="' + w + '">'
             +           (w === 'all' ? '<i class="fa-solid fa-users wkg-to-all"></i>' : _face(w)) + '<span>' + WHO[w].name + '</span><i class="fa-solid fa-moon wkg-to-zz"></i></button>').join('')
             +     '</div>'
-            +     '<div class="wkg-say-row"><textarea class="wkg-input" rows="1" placeholder="' + _esc(_sayHint()) + '"></textarea>'
+            +     '<div class="wkg-picks" hidden></div>'
+            +     '<div class="wkg-say-row"><button type="button" class="wkg-pic" title="貼圖" aria-label="貼圖"><i class="fa-solid fa-image"></i></button>'
+            +     '<input type="file" class="wkg-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>'
+            +     '<textarea class="wkg-input" rows="1" placeholder="' + _esc(_sayHint()) + '"></textarea>'
             +     '<button type="button" class="wkg-send" title="送出" aria-label="送出"><i class="fa-solid fa-paper-plane"></i></button></div>'
             +   '</div>'
             + '</div>'
@@ -234,7 +240,9 @@
         const to = m.to && WHO[m.to] && m.to !== m.who ? '<span class="wkg-hdr-to">對' + _esc(WHO[m.to].name) + '</span>' : '';
         const more = m.more ? '<button type="button" class="wkg-more" data-more="' + _esc(m.id) + '">看全文</button>' : '';
         const r = _rich(m.who, m.more ? String(m.text) + '…' : m.text);
-        const body = '<div class="cg-bubble cg-from-' + w.css + (r.md ? ' claude-bubble-md' : '') + '">' + r.html + more + '</div>';
+        const imgs = m.who === 'rae' && m.imgs && m.imgs.length
+            ? '<div class="wkg-imgs">' + m.imgs.map(n => '<button type="button" class="wkg-img" data-img="' + _esc(n) + '" aria-label="看大圖"></button>').join('') + '</div>' : '';
+        const body = '<div class="cg-bubble cg-from-' + w.css + (r.md ? ' claude-bubble-md' : '') + (imgs && !m.text ? ' wkg-only-img' : '') + '">' + imgs + r.html + more + '</div>';
         if (m.who === 'rae') {
             return '<div class="cg-bubble-wrap cg-from-rae wkg-msg" data-id="' + _esc(m.id) + '">'
                  + '<div class="cg-bubble-hdr wkg-hdr">' + to + '<span class="wkg-hdr-at">' + _clock(m.at) + '</span></div>' + body + '</div>';
@@ -324,6 +332,7 @@
             box.dataset.day = day;
             _linkRefs(box);
             box.scrollTop = box.scrollHeight;
+            _fillImgs(box, true);
         } else {
             let h = '', day = box.dataset.day || '';
             fresh.forEach(m => { const k = _dayKey(m.at); if (k !== day) { day = k; h += '<div class="wkg-day"><span>' + _dayText(m.at) + '</span></div>'; } h += _msgHtml(m); });
@@ -334,6 +343,7 @@
             if (wait) wait.insertAdjacentHTML('beforebegin', h); else box.insertAdjacentHTML('beforeend', h);
             _linkRefs(box);
             if (nearBottom) box.scrollTop = box.scrollHeight;
+            _fillImgs(box, nearBottom);
         }
         _paintWaiting();
     }
@@ -342,12 +352,48 @@
         if (!box) return;
         const old = box.querySelector('.wkg-waiting');
         if (!_waitFor) { if (old) old.remove(); return; }
-        if (old) return;
+        if (old && old.dataset.who !== _waitFor.who) old.remove();
+        else if (old) { _paintPlan(box); return; }
         const seek = (window.AureliaSeek && typeof window.AureliaSeek.html === 'function') ? window.AureliaSeek.html('tiny') : '<span class="wkg-dots"><i></i><i></i><i></i></span>';
-        box.insertAdjacentHTML('beforeend', '<div class="cg-bubble-wrap cg-from-' + WHO[_waitFor.who].css + ' wkg-msg wkg-waiting">'
+        box.insertAdjacentHTML('beforeend', '<div class="cg-bubble-wrap cg-from-' + WHO[_waitFor.who].css + ' wkg-msg wkg-waiting" data-who="' + _waitFor.who + '">'
             + '<div class="cg-bubble-hdr cg-hdr-' + WHO[_waitFor.who].css + ' wkg-hdr">' + _face(_waitFor.who) + '<span class="cg-hdr-name">' + WHO[_waitFor.who].name + '</span></div>'
-            + '<div class="cg-bubble cg-from-' + WHO[_waitFor.who].css + ' wkg-wait-bubble">' + seek + '</div></div>');
+            + '<div class="cg-bubble cg-from-' + WHO[_waitFor.who].css + ' wkg-wait-bubble">' + seek + '<div class="wkg-plan" hidden></div></div></div>');
         box.scrollTop = box.scrollHeight;
+        _paintPlan(box);
+    }
+    // 等的那顆泡泡底下：丹＝這一輪的步驟清單（做完的收成一行）；阿洛、Nova＝剛做的那一步
+    const PLAN_ICON = { completed: 'fa-circle-check', in_progress: 'fa-circle-half-stroke', pending: 'fa-circle' };
+    function _planHtml() {
+        if (!_waitFor) return '';
+        if (_waitFor.who !== 'dan') {
+            const d = _doing.filter(x => x.who === _waitFor.who && x.text && x.last >= _waitFor.at - 5000).sort((a, b) => b.last - a.last)[0];
+            return d ? '<div class="wkg-plan-say">' + _esc(d.text) + '</div>' : '';
+        }
+        if (!_plan) return '';
+        const steps = _plan.steps || [];
+        let h = '<div class="wkg-plan-say">' + (!_plan.got ? '排著，丹還在做上一件事' : (steps.length ? '丹在做' : '丹收到了')) + '</div>';
+        const fold = steps.length > 6, done = steps.filter(x => x.s === 'completed').length;
+        let rest = steps;
+        if (fold) {
+            if (done) h += '<div class="wkg-plan-row is-completed"><i class="fa-solid fa-circle-check"></i><span>做完 ' + done + ' 步</span></div>';
+            rest = steps.filter(x => x.s !== 'completed');
+        }
+        rest.slice(0, 5).forEach(x => { h += '<div class="wkg-plan-row is-' + (PLAN_ICON[x.s] ? x.s : 'pending') + '"><i class="' + (x.s === 'pending' ? 'fa-regular' : 'fa-solid') + ' ' + (PLAN_ICON[x.s] || PLAN_ICON.pending) + '"></i><span>' + _esc(x.t) + '</span></div>'; });
+        if (rest.length > 5) h += '<div class="wkg-plan-row is-more"><span>還有 ' + (rest.length - 5) + ' 步</span></div>';
+        if (_plan.quiet >= 180) h += '<div class="wkg-plan-quiet">' + Math.round(_plan.quiet / 60) + ' 分鐘沒有新動作</div>';
+        return h;
+    }
+    function _paintPlan(box) {
+        const el = box.querySelector('.wkg-waiting .wkg-plan');
+        if (!el) return;
+        const h = _planHtml();
+        if (el.dataset.sig === h) return;
+        const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+        el.dataset.sig = h;
+        el.innerHTML = h;
+        el.hidden = !h;
+        el.parentNode.classList.toggle('has-plan', !!h);
+        if (nearBottom) box.scrollTop = box.scrollHeight;
     }
 
     async function _pull(first) {
@@ -362,6 +408,9 @@
             if (first) _msgs = d.msgs || []; else _msgs = _msgs.concat(fresh).slice(-200);
             if (_msgs.length) _last = _msgs[_msgs.length - 1].at;
             if (_waitFor && (fresh.some(m => (m.who === _waitFor.who || m.who === 'sys') && m.at >= _waitFor.at) || Date.now() - _waitFor.at > WAIT_MAX_MS)) _waitFor = null;
+            _plan = d.plan || null; _doing = d.doing || [];
+            // 電腦說她寫給丹的那句還沒被回：等的泡泡留著（重開這頁、等超過二十分鐘也一樣），除非她後來在等別人
+            if (_plan && (!_waitFor || (_waitFor.who === 'dan' && _waitFor.at < _plan.asked))) _waitFor = { who: 'dan', at: _plan.asked };
             _paintPin(d); _paintCounts(d); _paintOut(d.out);
             _asks = {}; (d.asks || []).forEach(id => { _asks[id] = 1; });
             if (first) _paintStream(null); else if (fresh.length) _paintStream(fresh); else _paintWaiting();
@@ -387,12 +436,15 @@
     async function _send() {
         const box = _q('.wkg-input'), btn = _q('.wkg-send');
         const text = box ? box.value.trim() : '';
-        if (!text || !btn || btn.disabled) return;
+        if ((!text && !_picks.length) || !btn || btn.disabled) return;
         btn.disabled = true;
         try {
-            const r = await _post({ to: _to, text: text });
+            const body = { to: _to, text: text };
+            if (_picks.length) body.images = _picks.map(p => p.url);
+            const r = await _post(body);
             if (r && r.error) throw new Error(r.error);
             box.value = ''; _grow(box);
+            _picks = []; _paintPicks();
             _waitFor = { who: (r.sent && r.sent[0]) || (_to === 'all' ? 'aluo' : _to), at: Date.now() - 2000 };
             if (r.skipped && r.skipped.length && window.AUI && window.AUI.toast) window.AUI.toast(r.skipped.map(w => WHO[w].name).join('、') + '到上限了，這句沒送給他');
             await _pull(false);
@@ -403,6 +455,89 @@
         } finally { btn.disabled = false; }
     }
     function _grow(box) { box.style.height = 'auto'; box.style.height = Math.min(120, box.scrollHeight) + 'px'; }
+
+    // ── 貼圖：貼上或選檔 → 太大的先縮 → 排在輸入框上面那一排，跟這句一起送；電腦存成檔，收的人照路徑打開 ──
+    function _toast(t) { if (window.AUI && window.AUI.toast) window.AUI.toast(t); }
+    function _readUrl(blob) {
+        return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => rej(new Error('read')); fr.readAsDataURL(blob); });
+    }
+    async function _shrink(file) {
+        const keep = /^image\/(png|jpeg|webp)$/.test(file.type) && file.size <= PICK_KEEP;
+        const src = URL.createObjectURL(file);
+        try {
+            const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('img')); i.src = src; });
+            const side = Math.max(img.naturalWidth, img.naturalHeight);
+            if (!side) throw new Error('img');
+            if (keep && side <= PICK_SIDE * 1.5) return await _readUrl(file);
+            const k = Math.min(1, PICK_SIDE / side), cv = document.createElement('canvas');
+            cv.width = Math.max(1, Math.round(img.naturalWidth * k)); cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+            const g = cv.getContext('2d');
+            g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);   // 存成 JPEG：透明的地方補白，不然變黑
+            g.drawImage(img, 0, 0, cv.width, cv.height);
+            const url = cv.toDataURL('image/jpeg', 0.88);
+            cv.width = cv.height = 0;
+            return url;
+        } finally { URL.revokeObjectURL(src); }
+    }
+    let _picking = false;
+    async function _addPicks(files) {
+        const list = Array.from(files || []).filter(f => f && /^image\//.test(f.type || ''));
+        if (!list.length || _picking) return;
+        _picking = true;
+        const root = _root;
+        try {
+            let over = false, bad = 0;
+            for (const f of list) {
+                if (_picks.length >= PICK_MAX) { over = true; break; }
+                try { const url = await _shrink(f); if (root !== _root) return; _picks.push({ url: url }); _paintPicks(); }
+                catch (_) { bad++; }
+            }
+            if (over) _toast('一次最多 ' + PICK_MAX + ' 張圖');
+            else if (bad) _toast('有 ' + bad + ' 張圖讀不出來');
+        } finally { _picking = false; }
+    }
+    function _paintPicks() {
+        const row = _q('.wkg-picks');
+        if (!row) return;
+        row.hidden = !_picks.length;
+        row.innerHTML = _picks.map((p, i) => '<span class="wkg-pick"><img src="' + _esc(p.url) + '" alt="">'
+            + '<button type="button" class="wkg-pick-x" data-pick-x="' + i + '" title="拿掉" aria-label="拿掉這張"><i class="fa-solid fa-xmark"></i></button></span>').join('');
+        const box = _q('.wkg-stream');
+        if (box && _picks.length) box.scrollTop = box.scrollHeight;
+    }
+    // 動態裡她貼過的圖：要帶通行碼才拿得到，抓成 blob 再放；同一張只抓一次
+    function _upUrl(name) {
+        if (_upUrls[name]) return _upUrls[name];
+        const b = _bridge(), seq = _upSeq;
+        if (!b) return Promise.reject(new Error('nobridge'));
+        const p = _fetchEither(b.base + '/v1/work?part=upfile&f=' + encodeURIComponent(name), { headers: { Authorization: 'Bearer ' + b.key } })
+            .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.blob(); })
+            .then(blob => { const url = URL.createObjectURL(blob); if (seq !== _upSeq) { URL.revokeObjectURL(url); throw new Error('gone'); } return url; });
+        _upUrls[name] = p;
+        p.catch(() => { if (_upUrls[name] === p) delete _upUrls[name]; });
+        return p;
+    }
+    function _upDrop() {
+        _upSeq++;
+        Object.keys(_upUrls).forEach(k => { Promise.resolve(_upUrls[k]).then(u => { try { URL.revokeObjectURL(u); } catch (_) {} }, () => {}); });
+        _upUrls = {};
+    }
+    function _fillImgs(box, stick) {
+        box.querySelectorAll('.wkg-img:not([data-on])').forEach(btn => {
+            btn.dataset.on = '1';
+            _upUrl(btn.dataset.img).then(url => {
+                if (!btn.isConnected) return;
+                const img = document.createElement('img');
+                img.alt = '';
+                img.onload = () => { if (stick && box.isConnected) box.scrollTop = box.scrollHeight; };
+                img.src = url;
+                btn.appendChild(img);
+            }, () => { if (btn.isConnected) { btn.classList.add('is-gone'); btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-image"></i><span>圖拿不到</span>'; } });
+        });
+    }
+    function _openImg(name) {
+        _upUrl(name).then(url => { if (_root) _openLayer('圖', '<div class="wkg-imgbig"><img src="' + _esc(url) + '" alt=""></div>'); }, () => _toast('這張圖拿不到'));
+    }
 
     // ── 第二層（全文、一條待辦、一條進度線）：蓋住分頁和內容，返回鈕用子面板頂列那顆 ──
     function _openLayer(title, html, foot) {
@@ -886,6 +1021,11 @@
                 return;
             }
             if (e.target.closest('.wkg-send')) { _send(); return; }
+            if (e.target.closest('.wkg-pic')) { const f = _q('.wkg-file'); if (f) f.click(); return; }
+            const px = e.target.closest('[data-pick-x]');
+            if (px) { _picks.splice(+px.dataset.pickX, 1); _paintPicks(); return; }
+            const im = e.target.closest('.wkg-img');
+            if (im) { if (!im.disabled) _openImg(im.dataset.img); return; }
             const chip = e.target.closest('.wkg-chip');
             if (chip) { if (chip.dataset.proj) _todoProj = chip.dataset.proj; else _todoWho = chip.dataset.who; _paintTodo(); return; }
             const td = e.target.closest('[data-todo]');
@@ -926,7 +1066,15 @@
                 if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return;
                 e.preventDefault(); _send();
             });
+            // 貼上的東西裡有圖就收成附圖（字照舊貼進輸入框）
+            box.addEventListener('paste', (e) => {
+                const fs = Array.from((e.clipboardData && e.clipboardData.files) || []).filter(f => /^image\//.test(f.type || ''));
+                if (!fs.length) return;
+                e.preventDefault(); _addPicks(fs);
+            });
         }
+        const file = _q('.wkg-file');
+        if (file) file.addEventListener('change', () => { const fs = Array.from(file.files || []); file.value = ''; _addPicks(fs); });
     }
 
     window.WorkGroup = {
@@ -934,12 +1082,14 @@
             clearTimeout(_timer);
             container.innerHTML = _shell();
             _root = container.querySelector('.wkg-root');
-            _tab = 'chat'; _msgs = []; _last = 0; _waitFor = null; _todo = null; _todoOpen = null; _map = null; _busy = false;
+            _tab = 'chat'; _msgs = []; _last = 0; _waitFor = null; _plan = null; _doing = []; _todo = null; _todoOpen = null; _map = null; _busy = false;
             _showStop(); _shows = null; _board = null; _showAt = -1; _quota = null; _quotaAt = 0; _quotaBusy = false; _asks = {}; _out = {};
+            _picks = []; _upDrop();
             _bind();
             _pull(true).then(_tick);
         },
-        // 測試用：現在畫面上有幾則、在等誰
-        _peek: function () { return { n: _msgs.length, tab: _tab, wait: _waitFor && _waitFor.who, to: _to }; },
+        // 測試用：現在畫面上有幾則、在等誰；不等計時器馬上拉一次
+        _pull: function () { return _pull(false); },
+        _peek: function () { return { n: _msgs.length, tab: _tab, wait: _waitFor && _waitFor.who, to: _to, picks: _picks.length }; },
     };
 })();
