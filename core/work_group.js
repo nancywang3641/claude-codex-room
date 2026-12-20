@@ -181,7 +181,30 @@
     }
 
     // ── 對話 ─────────────────────────────────────────────
+    // 協作 AI 彼此之間的話（派工、交件、補充）收成一列：寫是哪一種、講哪件事，點了才開全文（第二層，跟「看全文」同一扇）。
+    //   寫給她的、她自己說的照舊攤開；整條對話才不會被一長串派工單洗掉。
+    const BACK_AI = { aluo: 1, nova: 1 };
+    function _isBack(m) { return !!((BACK_AI[m.who] && m.to !== 'rae') || (m.who === 'dan' && BACK_AI[m.to])); }
+    function _foldInfo(m) {
+        const t = String(m.text || '').replace(/[`*#>]/g, '').replace(/\s+/g, ' ').trim();
+        let k;
+        if ((k = t.match(/^工作檯掛單\s*(W\d+)（第\s*(\d+)\s*輪）\s*(.+?)\s*交件資料夾/))) return { kind: +k[2] > 1 ? '退回' : '派工', title: k[1] + ' ' + k[3] };
+        if ((k = t.match(/^(.{1,80}?)\s*已交件(（[^）]*）)?$/))) return { kind: '交件', title: k[1] };
+        if ((k = t.match(/^(W\d+)\s*(再補|補充|補一條|改派|改)?\s*[：:，,]?\s*(.*)$/))) return { kind: k[2] && k[2].charAt(0) === '改' ? '改單' : '補充', title: k[1] + ' ' + k[3] };
+        return { kind: m.who === 'dan' ? '交代' : '回覆', title: t };
+    }
+    function _foldHtml(m) {
+        const w = WHO[m.who] || { name: m.who, css: 'claude' };
+        const f = _foldInfo(m);
+        const to = m.to && WHO[m.to] && m.to !== m.who ? '<span class="wkg-hdr-to">對' + _esc(WHO[m.to].name) + '</span>' : '';
+        return '<button type="button" class="wkg-fold wkg-who-' + _esc(m.who) + '" data-id="' + _esc(m.id) + '" data-more="' + _esc(m.id) + '">'
+             + _face(m.who)
+             + '<span class="wkg-fold-top"><span class="wkg-fold-who cg-hdr-' + w.css + '">' + _esc(w.name) + '</span>' + to + '<span class="wkg-hdr-at">' + _clock(m.at) + '</span></span>'
+             + '<span class="wkg-fold-bot"><span class="wkg-fold-kind">' + _esc(f.kind) + '</span><span class="wkg-fold-title">' + _esc(f.title.slice(0, 70)) + '</span></span>'
+             + '<i class="fa-solid fa-chevron-right wkg-fold-go"></i></button>';
+    }
     function _msgHtml(m) {
+        if (_isBack(m)) return _foldHtml(m);
         if (m.who === 'sys') return '<div class="cg-system-line wkg-sys" data-id="' + _esc(m.id) + '">' + _esc(m.text) + '</div>';
         if (m.who === 'win') return '<div class="cg-system-line wkg-sys" data-id="' + _esc(m.id) + '">' + _esc(m.label) + '：' + _esc(String(m.text).slice(0, 80)) + '</div>';
         const w = WHO[m.who] || { name: m.who, css: 'claude' };

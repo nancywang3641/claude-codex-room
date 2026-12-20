@@ -158,6 +158,44 @@
 }
 #aurelia-chat-window .wkg-more::after { content: ''; position: absolute; inset: -6px; }   /* 點擊區撐到 44 */
 #aurelia-chat-window .wkg-sys { color: var(--dm-ink-soft); opacity: 0.85; }
+/* 協作 AI 彼此的話收成一列：上面誰對誰＋幾點，下面哪一種＋講哪件事；整列是一顆鈕，點了開全文 */
+#aurelia-chat-window .wkg-fold {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) 12px;
+    grid-template-areas: "face top go" "face bot go";
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 2px;
+    width: 100%;
+    min-height: 46px;
+    margin: 0 0 6px;
+    padding: 6px 8px;
+    border: 1px solid var(--dm-plate-bd);
+    border-radius: 8px;
+    background: var(--dm-plate);
+    color: var(--dm-ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    animation: wkg-in 0.22s ease both;
+}
+#aurelia-chat-window .wkg-fold:active { background: rgba(207, 146, 88, 0.28); }
+#aurelia-chat-window .wkg-fold .wkg-face { grid-area: face; }
+#aurelia-chat-window .wkg-fold-top { grid-area: top; display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+#aurelia-chat-window .wkg-fold-bot { grid-area: bot; display: flex; align-items: center; gap: 6px; min-width: 0; }
+#aurelia-chat-window .wkg-fold-who { font-size: 12px; font-weight: 700; }
+#aurelia-chat-window .wkg-fold-kind {
+    flex: none;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: rgba(90, 52, 24, 0.12);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    white-space: nowrap;
+}
+#aurelia-chat-window .wkg-fold-title { flex: 1; min-width: 0; font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#aurelia-chat-window .wkg-fold-go { grid-area: go; font-size: 10px; color: var(--dm-ink-soft); }
 #aurelia-chat-window .wkg-day { display: flex; align-items: center; gap: 8px; margin: 8px 0 10px; font-size: 11px; color: var(--dm-ink-soft); }
 #aurelia-chat-window .wkg-day::before, #aurelia-chat-window .wkg-day::after { content: ''; flex: 1; height: 1px; background: var(--dm-plank-ln); opacity: 0.5; }
 #aurelia-chat-window .wkg-wait-bubble { display: flex; align-items: center; min-height: 20px; color: var(--dm-ink-soft); }
@@ -346,7 +384,7 @@
 @keyframes wkg-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 @keyframes wkg-dot { 0%, 100% { opacity: 0.3; translate: 0 0; } 50% { opacity: 1; translate: 0 -2px; } }
 @media (prefers-reduced-motion: reduce) {
-    #aurelia-chat-window .wkg-msg, #aurelia-chat-window .wkg-card, #aurelia-chat-window .wkg-layer { animation: none; }
+    #aurelia-chat-window .wkg-msg, #aurelia-chat-window .wkg-fold, #aurelia-chat-window .wkg-card, #aurelia-chat-window .wkg-layer { animation: none; }
 }
 
 /* 照格式畫的泡泡和全文：用私聊那套 .claude-bubble-md，這裡只收頭尾的空白、把連結和程式碼換成木頭色 */
