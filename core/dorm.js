@@ -894,6 +894,8 @@
             // 公共區的地板：留言板掛牆上，遊戲室的門和紙箱站在這條地板線上，小木牌擺在地板上
             + '<div class="dorm-common-floor" aria-hidden="true"></div>'
             + '<div class="dorm-signs">'
+            // 工作群：電腦上工作檯的手機版（WorkGroup，橋 /v1/work）
+            + '<button type="button" class="dorm-hall-btn dorm-sign" data-panel="work"><i class="fa-solid fa-briefcase"></i><span>工作群</span></button>'
             + '<button type="button" class="dorm-hall-btn dorm-sign" data-panel="spend"><i class="fa-solid fa-coins"></i><span>額度</span></button>'
             // 帶小機回來：羽毛筆那本匯出的檔（換電腦、從酒館搬到手機版）。要奧瑞亞新版才有（OS_XIAOJI_MEM）
             + (_XJ() && _MEM() ? '<button type="button" class="dorm-hall-btn dorm-sign" data-act="xj-import"><i class="fa-solid fa-file-import"></i><span>帶小機回來</span></button>' : '')

@@ -1687,7 +1687,7 @@
 
     const _SUBPANEL_TITLES = {
         settings: '設置',
-        spend: '額度', board: '留言板', recents: '會話', games: '遊戲室',
+        spend: '額度', board: '留言板', recents: '會話', games: '遊戲室', work: '工作群',
         xiaoji_train: '培養室', xiaoji_box: '404 寄來的箱子',
         wardrobe: '衣櫃', notebook: '紀錄', xiaoji_memory: '它的記憶', collection: '收藏',
         room: '這間的設定',
@@ -1729,6 +1729,9 @@
         } else if (name === 'games') {
             if (window.GameRoom && typeof window.GameRoom.launch === 'function') window.GameRoom.launch(body);
             else body.innerHTML = '<div class="cw-sub-missing">遊戲室模組未載入</div>';
+        } else if (name === 'work') {
+            if (window.WorkGroup && typeof window.WorkGroup.launch === 'function') window.WorkGroup.launch(body);
+            else body.innerHTML = '<div class="cw-sub-missing">工作群模組未載入</div>';
         } else if (name === 'xiaoji_train' || name === 'xiaoji_box') {
             const XT = window.XiaojiTrain;
             const fn = name === 'xiaoji_box' ? 'box' : 'launch';

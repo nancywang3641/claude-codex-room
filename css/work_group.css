@@ -1,0 +1,349 @@
+/* ============================================================
+ * css/work_group.css — 宿舍「工作群」（core/work_group.js）
+ * 開在主窗的子面板裡。泡泡和名字列直接用群聊的 .cg-*（chat_window.css），木牌顏色用宿舍那組 --dm-*
+ * （dorm.css 宣告時把 .wkg-root 一起列進去，兩邊是同一份值）。這裡只放群聊沒有的：釘著的單、分頁木牌、
+ * 第二層、待辦和進度的清單。class 一律 wkg- 開頭。
+ * 整頁固定高：.wkg-root 佔滿子面板，只有 .wkg-stream／.wkg-list／.wkg-layer-body 自己捲。
+ * ============================================================ */
+#aurelia-chat-window .wkg-root {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: linear-gradient(180deg, var(--dm-wall) 0%, #fdf6ea 38%);
+    color: var(--dm-ink);
+}
+
+/* ── 上面釘著的單：一塊木牌 ── */
+#aurelia-chat-window .wkg-pin {
+    flex-shrink: 0;
+    margin: 10px 12px 0;
+    padding: 8px 10px;
+    border: 2px solid var(--dm-plate-bd);
+    border-radius: 10px;
+    background: var(--dm-plate);
+    box-shadow: 0 2px 0 rgba(90, 52, 24, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+#aurelia-chat-window .wkg-pin:empty { display: none; }
+#aurelia-chat-window .wkg-order { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#aurelia-chat-window .wkg-order-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+#aurelia-chat-window .wkg-order-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#aurelia-chat-window .wkg-order-sub { font-size: 12px; color: var(--dm-ink-soft); }
+#aurelia-chat-window .wkg-order-none { font-size: 13px; color: var(--dm-ink-soft); }
+#aurelia-chat-window .wkg-order-none i { color: var(--dm-wood); }
+#aurelia-chat-window .wkg-order-more { font-size: 12px; color: var(--dm-ink-soft); padding-left: 2px; }
+#aurelia-chat-window .wkg-tag {
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--dm-wood);
+    color: #fff7ea;
+    white-space: nowrap;
+}
+#aurelia-chat-window .wkg-order[data-status="交件"] .wkg-tag { background: #4f8a5b; }
+#aurelia-chat-window .wkg-order[data-status="退回"] .wkg-tag { background: #b5533c; }
+#aurelia-chat-window .wkg-order[data-status="排隊"] .wkg-tag { background: var(--dm-plank-ln); }
+#aurelia-chat-window .wkg-tag-hot { background: #c9862b; }
+#aurelia-chat-window .wkg-doing {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--dm-plank-ln);
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--dm-ink-soft);
+}
+#aurelia-chat-window .wkg-doing span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* ── 分頁：三塊小木牌 ── */
+#aurelia-chat-window .wkg-tabs { flex-shrink: 0; display: flex; gap: 8px; padding: 10px 12px 8px; }
+#aurelia-chat-window .wkg-tab {
+    flex: 1;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 2px solid var(--dm-plate-bd);
+    border-radius: 8px;
+    background: var(--dm-wall-2);
+    color: var(--dm-ink-soft);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 2px 0 rgba(90, 52, 24, 0.28);
+    transition: translate 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+#aurelia-chat-window .wkg-tab.is-on { background: var(--dm-plate); color: var(--dm-ink); translate: 0 2px; box-shadow: 0 0 0 rgba(90, 52, 24, 0); }
+#aurelia-chat-window .wkg-tab:active { scale: 0.97; }
+#aurelia-chat-window .wkg-n {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 9px;
+    background: rgba(90, 52, 24, 0.14);
+    color: var(--dm-ink-soft);
+}
+#aurelia-chat-window .wkg-n-hot { background: #c9862b; color: #fff7ea; }
+
+/* ── 三頁共用 ── */
+#aurelia-chat-window .wkg-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#aurelia-chat-window .wkg-pane[hidden] { display: none; }
+#aurelia-chat-window .wkg-note { align-self: center; margin: 28px 20px; font-size: 13px; line-height: 1.6; text-align: center; color: var(--dm-ink-soft); }
+#aurelia-chat-window .wkg-face {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    border-radius: 6px;
+    image-rendering: pixelated;
+    vertical-align: middle;
+}
+
+/* ── 群聊那頁 ── */
+#aurelia-chat-window .wkg-stream {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 4px 12px 10px;
+    display: flex;
+    flex-direction: column;
+}
+#aurelia-chat-window .wkg-msg { margin-bottom: 10px; animation: wkg-in 0.22s ease both; }
+#aurelia-chat-window .wkg-hdr { display: flex; align-items: center; gap: 6px; padding: 0 2px; }
+#aurelia-chat-window .wkg-hdr .cg-hdr-name { font-size: 12px; }
+#aurelia-chat-window .wkg-hdr-to, #aurelia-chat-window .wkg-hdr-at { font-size: 11px; font-weight: 400; color: var(--dm-ink-soft); }
+#aurelia-chat-window .cg-hdr-nova { color: #3a6fd0; }
+#aurelia-chat-window .cg-bubble-wrap.cg-from-nova { align-self: flex-start; align-items: flex-start; }
+#aurelia-chat-window .cg-bubble.cg-from-nova {
+    background: #ffffff;
+    color: #1a2333;
+    border: 1px solid rgba(74, 138, 244, 0.5);
+    border-top-left-radius: 4px;
+}
+/* 她自己的話：群聊裡是紫的，這裡照宿舍的木頭色 */
+#aurelia-chat-window .wkg-msg .cg-bubble.cg-from-rae { background: var(--dm-wood); color: #fff7ea; }
+#aurelia-chat-window .wkg-msg .cg-bubble { box-shadow: 0 1px 0 rgba(90, 52, 24, 0.12); }
+#aurelia-chat-window .wkg-msg .cg-bubble code { font-size: 12px; padding: 0 3px; border-radius: 3px; background: rgba(90, 52, 24, 0.08); word-break: break-all; }
+#aurelia-chat-window .wkg-more {
+    display: block;
+    min-height: 32px;
+    margin-top: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--dm-plate-bd);
+    border-radius: 6px;
+    background: var(--dm-plate);
+    color: var(--dm-ink);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    position: relative;
+}
+#aurelia-chat-window .wkg-more::after { content: ''; position: absolute; inset: -6px; }   /* 點擊區撐到 44 */
+#aurelia-chat-window .wkg-sys { color: var(--dm-ink-soft); opacity: 0.85; }
+#aurelia-chat-window .wkg-day { display: flex; align-items: center; gap: 8px; margin: 8px 0 10px; font-size: 11px; color: var(--dm-ink-soft); }
+#aurelia-chat-window .wkg-day::before, #aurelia-chat-window .wkg-day::after { content: ''; flex: 1; height: 1px; background: var(--dm-plank-ln); opacity: 0.5; }
+#aurelia-chat-window .wkg-wait-bubble { display: flex; align-items: center; min-height: 20px; color: var(--dm-ink-soft); }
+#aurelia-chat-window .wkg-dots { display: inline-flex; gap: 4px; }
+#aurelia-chat-window .wkg-dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: wkg-dot 1s ease-in-out infinite; }
+#aurelia-chat-window .wkg-dots i:nth-child(2) { animation-delay: 0.15s; }
+#aurelia-chat-window .wkg-dots i:nth-child(3) { animation-delay: 0.3s; }
+
+/* 打字列：對誰說那排在上、輸入框和送出在下 */
+#aurelia-chat-window .wkg-say {
+    flex-shrink: 0;
+    padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    border-top: 2px solid var(--dm-plank-ln);
+    background: var(--dm-plank);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+#aurelia-chat-window .wkg-to { display: flex; gap: 8px; }
+#aurelia-chat-window .wkg-to-btn {
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 12px 3px 6px;
+    border: 2px solid var(--dm-plate-bd);
+    border-radius: 18px;
+    background: var(--dm-wall-2);
+    color: var(--dm-ink-soft);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    position: relative;
+}
+#aurelia-chat-window .wkg-to-btn::after { content: ''; position: absolute; inset: -4px 0; }
+#aurelia-chat-window .wkg-to-btn.is-on { background: var(--dm-plate); color: var(--dm-ink); box-shadow: 0 0 0 2px rgba(255, 247, 234, 0.7); }
+#aurelia-chat-window .wkg-say-row { display: flex; align-items: flex-end; gap: 8px; }
+#aurelia-chat-window .wkg-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    max-height: 120px;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 2px solid var(--dm-plate-bd);
+    border-radius: 10px;
+    background: #fffaf0;
+    color: var(--dm-ink);
+    font: inherit;
+    font-size: 16px;   /* iPhone 小於 16 會自己放大畫面 */
+    line-height: 1.4;
+    resize: none;
+    outline: none;
+}
+#aurelia-chat-window .wkg-input::placeholder { color: rgba(133, 85, 47, 0.6); }
+#aurelia-chat-window .wkg-input:focus { border-color: var(--dm-wood-dk); }
+#aurelia-chat-window .wkg-send {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border: 2px solid var(--dm-wood-dk);
+    border-radius: 10px;
+    background: var(--dm-wood);
+    color: #fff7ea;
+    font-size: 16px;
+    cursor: pointer;
+    box-shadow: 0 2px 0 var(--dm-wood-dk);
+}
+#aurelia-chat-window .wkg-send:active { translate: 0 2px; box-shadow: 0 0 0 var(--dm-wood-dk); }
+#aurelia-chat-window .wkg-send:disabled { opacity: 0.5; }
+
+/* ── 待辦、進度：清單 ── */
+#aurelia-chat-window .wkg-chips { flex-shrink: 0; display: flex; gap: 8px; padding: 2px 12px 8px; }
+#aurelia-chat-window .wkg-chip {
+    min-height: 36px;
+    padding: 4px 12px;
+    border: 2px solid var(--dm-plate-bd);
+    border-radius: 18px;
+    background: var(--dm-wall-2);
+    color: var(--dm-ink-soft);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    position: relative;
+}
+#aurelia-chat-window .wkg-chip::after { content: ''; position: absolute; inset: -4px 0; }
+#aurelia-chat-window .wkg-chip b { margin-left: 5px; font-weight: 400; opacity: 0.75; }
+#aurelia-chat-window .wkg-chip.is-on { background: var(--dm-plate); color: var(--dm-ink); }
+#aurelia-chat-window .wkg-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 2px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+#aurelia-chat-window .wkg-card {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 56px;
+    box-sizing: border-box;
+    padding: 9px 10px;
+    border: 1px solid rgba(142, 90, 51, 0.45);
+    border-radius: 10px;
+    background: #fffaf0;
+    color: var(--dm-ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: 0 1px 0 rgba(90, 52, 24, 0.18);
+    animation: wkg-in 0.22s ease both;
+}
+#aurelia-chat-window .wkg-card:active { scale: 0.985; }
+#aurelia-chat-window .wkg-card > i { flex-shrink: 0; font-size: 12px; color: var(--dm-plank-ln); }
+#aurelia-chat-window .wkg-card-no { flex-shrink: 0; min-width: 38px; font-size: 12px; font-weight: 700; color: var(--dm-ink-soft); }
+#aurelia-chat-window .wkg-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+#aurelia-chat-window .wkg-card-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#aurelia-chat-window .wkg-card-sub {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--dm-ink-soft);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+#aurelia-chat-window .wkg-line.is-wait { border-color: #c9862b; background: #fff4df; }
+#aurelia-chat-window .wkg-meter { width: 100%; height: 4px; margin-top: 3px; border: 0; border-radius: 2px; background: rgba(90, 52, 24, 0.14); overflow: hidden; appearance: none; -webkit-appearance: none; }
+#aurelia-chat-window .wkg-meter::-webkit-progress-bar { background: rgba(90, 52, 24, 0.14); }
+#aurelia-chat-window .wkg-meter::-webkit-progress-value { background: var(--dm-wood); }
+#aurelia-chat-window .wkg-meter::-moz-progress-bar { background: var(--dm-wood); }
+
+/* ── 第二層：蓋住分頁和內容，從右邊進來 ── */
+#aurelia-chat-window .wkg-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(180deg, var(--dm-wall) 0%, #fdf6ea 38%);
+    animation: wkg-layer-in 0.2s ease both;
+}
+#aurelia-chat-window .wkg-layer[hidden] { display: none; }
+#aurelia-chat-window .wkg-layer-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+#aurelia-chat-window .wkg-full { font-size: 14px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; color: var(--dm-ink); }
+#aurelia-chat-window .wkg-full code { font-size: 12px; padding: 0 3px; border-radius: 3px; background: rgba(90, 52, 24, 0.08); word-break: break-all; }
+#aurelia-chat-window .wkg-now { font-size: 13px; line-height: 1.55; padding: 8px 10px; border-radius: 8px; background: var(--dm-plate); border: 1px solid var(--dm-plate-bd); }
+#aurelia-chat-window .wkg-nodes { display: flex; flex-direction: column; gap: 6px; }
+#aurelia-chat-window .wkg-node { display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px; border-radius: 8px; background: #fffaf0; border: 1px solid rgba(142, 90, 51, 0.3); }
+#aurelia-chat-window .wkg-node > i { margin-top: 3px; font-size: 13px; color: var(--dm-plank-ln); }
+#aurelia-chat-window .wkg-node.is-done > i { color: #4f8a5b; }
+#aurelia-chat-window .wkg-node.is-doing > i { color: var(--dm-wood); }
+#aurelia-chat-window .wkg-node.is-done .wkg-node-text { color: var(--dm-ink-soft); }
+#aurelia-chat-window .wkg-node.is-her { border-color: #c9862b; background: #fff4df; }
+#aurelia-chat-window .wkg-node-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#aurelia-chat-window .wkg-node-text { font-size: 13px; line-height: 1.5; }
+#aurelia-chat-window .wkg-node-who { font-size: 11px; color: var(--dm-ink-soft); }
+
+/* ── 還沒拿到資料時的灰條（跟內容同形狀，拿到就地換掉） ── */
+#aurelia-chat-window .wkg-bar { display: block; height: 10px; width: 62%; border-radius: 5px; background: rgba(90, 52, 24, 0.13); animation: wkg-breathe 1.2s ease-in-out infinite; }
+#aurelia-chat-window .wkg-bar-s { width: 26%; }
+#aurelia-chat-window .wkg-bar-l { width: 88%; }
+#aurelia-chat-window .wkg-order.wkg-ghost { flex-direction: column; align-items: flex-start; gap: 6px; }
+#aurelia-chat-window .wkg-card.wkg-ghost { flex-direction: column; align-items: flex-start; justify-content: center; gap: 7px; cursor: default; }
+#aurelia-chat-window .wkg-ghost-msg { display: flex; flex-direction: column; gap: 6px; width: 70%; margin-bottom: 14px; }
+#aurelia-chat-window .wkg-ghost-msg.is-me { align-self: flex-end; align-items: flex-end; }
+#aurelia-chat-window .wkg-ghost-msg .wkg-bar-l { height: 34px; border-radius: 12px; }
+
+@keyframes wkg-in { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+@keyframes wkg-layer-in { from { opacity: 0; translate: 18px 0; } to { opacity: 1; translate: 0 0; } }
+@keyframes wkg-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes wkg-dot { 0%, 100% { opacity: 0.3; translate: 0 0; } 50% { opacity: 1; translate: 0 -2px; } }
+@media (prefers-reduced-motion: reduce) {
+    #aurelia-chat-window .wkg-msg, #aurelia-chat-window .wkg-card, #aurelia-chat-window .wkg-layer { animation: none; }
+}

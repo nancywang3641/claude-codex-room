@@ -15,7 +15,8 @@
 
 /* ---- 整棟樓的顏色（只在宿舍頁；抽屜在樓外面，所以掛在整頁上）---- */
 #aurelia-chat-window .cw-dorm { position: relative; }
-.cw-dorm {
+.cw-dorm,
+#aurelia-chat-window .wkg-root {
     --dm-wood: #a5663a;        /* 樑柱 */
     --dm-wood-dk: #6e4022;
     --dm-wood-lt: #cf9258;     /* 樓板亮面 */
