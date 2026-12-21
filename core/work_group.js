@@ -24,10 +24,13 @@
         dan:  { name: '丹',   css: 'claude' },
         aluo: { name: '阿洛', css: 'codex' },
         nova: { name: 'Nova', css: 'nova' },
+        muse: { name: 'MUSE', css: 'muse' },
         rae:  { name: '妳',   css: 'rae' },
         all:  { name: '大家', css: 'rae' },
     };
     const SAY_TO = ['dan', 'aluo', 'nova'];
+    // MUSE 只用信互傳（橋看信收進來、橋寄出去）：選人那排有他，但不算進「大家」、沒有額度上限、送出前先確認（寄出去收不回來）
+    const PICK_TO = SAY_TO.concat('muse', 'all');
     const POLL_MS = 15000, POLL_WAIT_MS = 4000, WAIT_MAX_MS = 20 * 60 * 1000;
     const STATUS_TXT = { '在做': '在做', '交件': '交件了，等丹驗', '退回': '退回重做', '排隊': '排隊中' };
     const TODO_TABS = [['rae', '妳的'], ['decide', '要決定'], ['dan', '丹的']];
@@ -119,7 +122,10 @@
         return Math.round(s / 86400) + ' 天前';
     }
     function _q(sel) { return _root ? _root.querySelector(sel) : null; }
-    function _face(who) { return FACES[who] ? '<img class="wkg-face" src="' + FACES[who] + '" alt="">' : ''; }
+    function _face(who) {
+        if (who === 'muse') return '<span class="wkg-face wkg-face-mail"><i class="fa-solid fa-envelope"></i></span>';
+        return FACES[who] ? '<img class="wkg-face" src="' + FACES[who] + '" alt="">' : '';
+    }
 
     // ── 骨架 ─────────────────────────────────────────────
     function _shell() {
@@ -136,7 +142,7 @@
             +   '<div class="wkg-stream">' + _msgGhost() + '</div>'
             +   '<div class="wkg-say">'
             +     '<div class="wkg-to" role="radiogroup" aria-label="對誰說">'
-            +       SAY_TO.concat('all').map(w => '<button type="button" class="wkg-to-btn' + (w === _to ? ' is-on' : '') + '" role="radio" data-to="' + w + '">'
+            +       PICK_TO.map(w => '<button type="button" class="wkg-to-btn' + (w === _to ? ' is-on' : '') + '" role="radio" data-to="' + w + '">'
             +           (w === 'all' ? '<i class="fa-solid fa-users wkg-to-all"></i>' : _face(w)) + '<span>' + WHO[w].name + '</span><i class="fa-solid fa-moon wkg-to-zz"></i></button>').join('')
             +     '</div>'
             +     '<div class="wkg-picks" hidden></div>'
@@ -169,6 +175,7 @@
 
     // ── 誰到上限了：選人那排變灰＋月亮，輸入框寫幾點恢復；對大家說會自己跳過他們 ──
     function _sayHint() {
+        if (_to === 'muse') return '寫信給 MUSE';   // 收不回來那句放在送出前的確認裡，窄螢幕這行才不折兩行
         if (_to !== 'all' && _out[_to]) return WHO[_to].name + '到上限了，' + _clock(_out[_to] * 1000) + ' 恢復';
         const off = SAY_TO.filter(w => _out[w]).map(w => WHO[w].name);
         if (_to === 'all' && off.length) return '對大家說（' + off.join('、') + '到上限，先跳過）';
@@ -437,6 +444,14 @@
         const box = _q('.wkg-input'), btn = _q('.wkg-send');
         const text = box ? box.value.trim() : '';
         if ((!text && !_picks.length) || !btn || btn.disabled) return;
+        const mail = _to === 'muse';
+        if (mail && _picks.length) { _toast('寫信給 MUSE 先只能寄字，圖先拿掉'); return; }
+        if (mail && !text) return;
+        if (mail) {
+            const ask = '把這封寄給 MUSE 嗎？寄出去就收不回來。\n\n' + (text.length > 300 ? text.slice(0, 300) + '…' : text);
+            const yes = window.AUI && window.AUI.confirm ? await window.AUI.confirm(ask) : window.confirm(ask);
+            if (!yes) return;
+        }
         btn.disabled = true;
         try {
             const body = { to: _to, text: text };
@@ -445,7 +460,8 @@
             if (r && r.error) throw new Error(r.error);
             box.value = ''; _grow(box);
             _picks = []; _paintPicks();
-            _waitFor = { who: (r.sent && r.sent[0]) || (_to === 'all' ? 'aluo' : _to), at: Date.now() - 2000 };
+            if (mail) _toast('寄出了，MUSE 回信會出現在這裡');   // 信不會馬上回：不掛「等他回」
+            else _waitFor = { who: (r.sent && r.sent[0]) || (_to === 'all' ? 'aluo' : _to), at: Date.now() - 2000 };
             if (r.skipped && r.skipped.length && window.AUI && window.AUI.toast) window.AUI.toast(r.skipped.map(w => WHO[w].name).join('、') + '到上限了，這句沒送給他');
             await _pull(false);
             _tick();

@@ -135,6 +135,24 @@
     border: 1px solid rgba(74, 138, 244, 0.5);
     border-top-left-radius: 4px;
 }
+/* MUSE：只用信互傳，泡泡做成信紙（米白底、左邊一條玫瑰色） */
+#aurelia-chat-window .cg-hdr-muse { color: #b0506a; }
+#aurelia-chat-window .cg-bubble-wrap.cg-from-muse { align-self: flex-start; align-items: flex-start; }
+#aurelia-chat-window .cg-bubble.cg-from-muse {
+    background: #fffaf2;
+    color: #2d2420;
+    border: 1px solid rgba(176, 80, 106, 0.35);
+    border-left: 3px solid #b0506a;
+    border-top-left-radius: 4px;
+}
+#aurelia-chat-window .wkg-face-mail {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #b0506a;
+    color: #fffaf2;
+    font-size: 11px;
+}
 /* 她自己的話：群聊裡是紫的，這裡照宿舍的木頭色 */
 #aurelia-chat-window .wkg-msg .cg-bubble.cg-from-rae { background: var(--dm-wood); color: #fff7ea; }
 #aurelia-chat-window .wkg-msg .cg-bubble { box-shadow: 0 1px 0 rgba(90, 52, 24, 0.12); }
