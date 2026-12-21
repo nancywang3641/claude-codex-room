@@ -328,13 +328,32 @@
             n.parentNode.replaceChild(frag, n);
         });
     }
+    // 對大家說：電腦那邊各送一句給每一位（各人的對話是分開的），紀錄裡就有兩三則一樣的 → 畫面收成一則「對大家」。
+    //   _msgs 照舊留原樣（認得哪些看過、拿到哪裡都靠它），只在畫的時候收。
+    const SAME_MS = 8000;
+    function _sameSay(a, b) {
+        return a.who === 'rae' && b.who === 'rae' && !a.kind && !b.kind && a.to !== b.to && WHO[b.to] && b.to !== 'muse' && a.to !== 'muse'
+            && a.text === b.text && Math.abs(a.at - b.at) <= SAME_MS && String(a.imgs || '') === String(b.imgs || '');
+    }
+    function _joinAll(list, box, before) {
+        const out = [];
+        list.forEach(m => {
+            const i = m.who === 'rae' ? out.findIndex(x => _sameSay(x, m)) : -1;
+            if (i >= 0) { out[i] = Object.assign({}, out[i], { to: 'all' }); return; }
+            // 另外幾份晚一步才拿到：前一次已經畫了一則，改那一則的「對誰」，不再多畫
+            const old = m.who === 'rae' && before ? before.filter(x => _sameSay(x, m)).map(x => box.querySelector('.wkg-msg[data-id="' + x.id + '"]')).find(Boolean) : null;
+            if (old) { const t = old.querySelector('.wkg-hdr-to'); if (t) t.textContent = '對' + WHO.all.name; return; }
+            out.push(m);
+        });
+        return out;
+    }
     function _paintStream(fresh) {
         const box = _q('.wkg-stream');
         if (!box) return;
         const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
         if (!fresh) {
             let h = '', day = '';
-            _msgs.forEach(m => { const k = _dayKey(m.at); if (k !== day) { day = k; h += '<div class="wkg-day"><span>' + _dayText(m.at) + '</span></div>'; } h += _msgHtml(m); });
+            _joinAll(_msgs).forEach(m => { const k = _dayKey(m.at); if (k !== day) { day = k; h += '<div class="wkg-day"><span>' + _dayText(m.at) + '</span></div>'; } h += _msgHtml(m); });
             box.innerHTML = h || _note('還沒有人說話');
             box.dataset.day = day;
             _linkRefs(box);
@@ -342,7 +361,7 @@
             _fillImgs(box, true);
         } else {
             let h = '', day = box.dataset.day || '';
-            fresh.forEach(m => { const k = _dayKey(m.at); if (k !== day) { day = k; h += '<div class="wkg-day"><span>' + _dayText(m.at) + '</span></div>'; } h += _msgHtml(m); });
+            _joinAll(fresh, box, _msgs.filter(m => !fresh.includes(m))).forEach(m => { const k = _dayKey(m.at); if (k !== day) { day = k; h += '<div class="wkg-day"><span>' + _dayText(m.at) + '</span></div>'; } h += _msgHtml(m); });
             box.dataset.day = day;
             const empty = box.querySelector('.wkg-note');
             if (empty) empty.remove();
