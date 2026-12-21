@@ -168,6 +168,7 @@
             });
         });
         _bindDrag(el.querySelector('#cw-titlebar'), el);
+        _bindDrag(el.querySelector('.cw-subpanel-head'), el);   // 子頁（工作群、留言板、遊戲室、設定…）開著時 titlebar 是藏的，那一列也要能拖
         _bindChatInput(el);
         _bindRoomFold(el);
         if (window.RoomNotebook && typeof window.RoomNotebook.bind === 'function') window.RoomNotebook.bind(el);   // 長按一則 → 收進記事本

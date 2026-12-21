@@ -1618,7 +1618,7 @@
 #aurelia-chat-window.cw-codex .cw-subpanel-head,
 #aurelia-chat-window.cw-deepseek .cw-subpanel-head {
     display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px;
-    padding: 10px; background: var(--cl-cream-light, #f5f8fc);
+    padding: 10px; background: var(--cl-cream-light, #f5f8fc); cursor: move; user-select: none;
     border-bottom: 1px solid rgba(42, 74, 128, 0.10);
 }
 #aurelia-chat-window .cw-subpanel-title {
