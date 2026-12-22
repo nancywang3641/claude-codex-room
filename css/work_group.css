@@ -721,3 +721,35 @@
 #aurelia-chat-window .wkg-ask-act { display: flex; gap: 8px; margin-top: 6px; }
 #aurelia-chat-window .wkg-ask-act[hidden] { display: none; }
 #aurelia-chat-window .wkg-ask-act .wkg-td-btn { padding: 8px 14px; }
+
+/* ── 單號（12-22）：她寫給丹的每一句一個號，排隊中／在做／好了 ── */
+#aurelia-chat-window .wkg-tk { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 99px; background: rgba(150, 110, 66, 0.14); color: var(--dm-ink-soft); font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+#aurelia-chat-window .wkg-tk i { font-size: 10px; }
+#aurelia-chat-window .wkg-tk.is-wait { background: #f3dfb4; color: #6d4712; }
+#aurelia-chat-window .wkg-tk.is-doing { background: #d6e6f2; color: #22506f; }
+#aurelia-chat-window .wkg-tk.is-done, #aurelia-chat-window .wkg-tk.is-seen { background: #dcead6; color: #35603c; }
+#aurelia-chat-window .wkg-tk-back { position: relative; display: inline-flex; align-items: center; gap: 6px; align-self: flex-end; margin-top: 4px; padding: 5px 11px; border: 1px solid var(--dm-plank-ln); border-radius: 99px; background: #fffaf0; color: #6d4712; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+#aurelia-chat-window .wkg-tk-back::after { content: ''; position: absolute; inset: -8px 0; }
+#aurelia-chat-window .wkg-tk-back:hover { background: #f9ecd0; }
+#aurelia-chat-window .wkg-tkbar { display: flex; align-items: center; gap: 8px; width: 100%; position: relative; min-height: 28px; box-sizing: border-box; padding: 0; border: 0; background: none; color: #5a3d1c; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+#aurelia-chat-window .wkg-tkbar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#aurelia-chat-window .wkg-tkbar > i { color: var(--dm-wood); font-size: 11px; }
+#aurelia-chat-window .wkg-tkbar::after { content: ''; position: absolute; inset: -8px 0; }
+#aurelia-chat-window .wkg-tkbar:hover { text-decoration: underline; text-underline-offset: 3px; }
+#aurelia-chat-window .wkg-tklist h4 { margin: 6px 0 4px; font-size: 13px; font-weight: 700; color: var(--dm-ink-soft); }
+#aurelia-chat-window .wkg-tklist h4:not(:first-child) { margin-top: 18px; }
+#aurelia-chat-window .wkg-tkrow { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dashed var(--dm-plank-ln); }
+#aurelia-chat-window .wkg-tkrow .wkg-tk-back { flex: none; align-self: center; margin: 0; }
+#aurelia-chat-window .wkg-tkrow-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; min-height: 52px; padding: 5px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#aurelia-chat-window .wkg-tkrow-main > b { flex: none; min-width: 34px; height: 34px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: #f3dfb4; color: #6d4712; font-size: 16px; line-height: 34px; text-align: center; }
+#aurelia-chat-window .wkg-tkrow.is-doing .wkg-tkrow-main > b { background: #d6e6f2; color: #22506f; }
+#aurelia-chat-window .wkg-tkrow.is-done .wkg-tkrow-main > b, #aurelia-chat-window .wkg-tkrow.is-seen .wkg-tkrow-main > b { background: #dcead6; color: #35603c; }
+#aurelia-chat-window .wkg-tkrow-main > span { flex: 1; min-width: 0; }
+#aurelia-chat-window .wkg-tkrow-main small { display: block; font-size: 12px; line-height: 1.5; color: var(--dm-ink-soft); }
+#aurelia-chat-window .wkg-tkrow-main > span > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+#aurelia-chat-window .wkg-msg.is-flash .cg-bubble { animation: wkg-tk-flash 1.4s ease-out; }
+@keyframes wkg-tk-flash { 0%, 35% { box-shadow: 0 0 0 4px rgba(214, 160, 66, 0.55); } 100% { box-shadow: 0 0 0 4px rgba(214, 160, 66, 0); } }
+@media (prefers-reduced-motion: reduce) { #aurelia-chat-window .wkg-msg.is-flash .cg-bubble { animation: none; outline: 3px solid rgba(214, 160, 66, 0.55); } }
+/* 手機寬：進度頁籤上只留數字，「等妳 19」塞不下會折成兩行 */
+#aurelia-chat-window .wkg-tab .wkg-n { white-space: nowrap; }
+@media (max-width: 520px) { #aurelia-chat-window .wkg-n-word { display: none; } }

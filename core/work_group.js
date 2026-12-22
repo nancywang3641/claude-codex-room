@@ -42,6 +42,7 @@
     let _todo = null, _todoWho = 'rae', _todoProj = '奧瑞亞', _todoOpen = null, _map = null, _busy = false;
     let _shows = null, _board = null, _showAt = -1, _showUrls = {}, _showImgs = {}, _showTimer = 0, _showSeq = 0, _quota = null, _quotaAt = 0, _quotaBusy = false, _asks = {};
     let _plan = null, _doing = [];   // 等回覆時看得到做到哪：丹這一輪的步驟（橋從主窗的紀錄讀的）、阿洛和 Nova 剛做的那一步
+    let _tks = {}, _tkBusy = false;   // 她寫給丹的每一句都有號：id → { no, state: wait｜doing｜done｜seen｜back, re 回覆那則, can 拿得回來 }（橋一起帶來）
     let _picks = [], _upUrls = {}, _upSeq = 0;   // 要跟這句一起送的圖（data: 網址）；動態裡她貼過的圖（檔名 → blob 網址）
     const PICK_MAX = 4, PICK_SIDE = 1600, PICK_KEEP = 1200000;   // 一句最多幾張；長邊超過就縮；小於這麼大的原檔照送
     const PROJ_NAME = { Mypets: '小人' };   // 待辦小工具照資料夾取的名字，換成看得懂的
@@ -179,6 +180,7 @@
         if (_to !== 'all' && _out[_to]) return WHO[_to].name + '到上限了，' + _clock(_out[_to] * 1000) + ' 恢復';
         const off = SAY_TO.filter(w => _out[w]).map(w => WHO[w].name);
         if (_to === 'all' && off.length) return '對大家說（' + off.join('、') + '到上限，先跳過）';
+        if (_to === 'dan' && _tkOpen().length) return '對丹說，會先拿號排著';
         return '對' + WHO[_to].name + '說';
     }
     function _paintOut(out) {
@@ -194,8 +196,9 @@
         if (!pin) return;
         const orders = (d.orders || []).filter(o => o.status === '在做' || o.status === '交件' || o.status === '退回' || o.status === '排隊');
         const doing = (d.doing || []).slice().sort((a, b) => b.last - a.last);
-        if (!orders.length && !doing.length) { pin.innerHTML = '<div class="wkg-order wkg-order-none"><i class="fa-solid fa-mug-hot"></i><span>現在沒有單在跑</span></div>'; return; }
-        let h = '';
+        const tk = _tkBar();
+        if (!orders.length && !doing.length && !tk) { pin.innerHTML = '<div class="wkg-order wkg-order-none"><i class="fa-solid fa-mug-hot"></i><span>現在沒有單在跑</span></div>'; return; }
+        let h = tk;
         orders.slice(0, 2).forEach(o => {
             const live = o.status === '在做' ? doing.find(x => x.who === 'aluo') : null;
             h += '<div class="wkg-order" data-status="' + _esc(o.status) + '">'
@@ -212,7 +215,87 @@
     function _paintCounts(d) {
         const t = _q('[data-n="todo"]'), w = _q('[data-n="wait"]');
         if (t) { t.textContent = d.todo || ''; t.hidden = !d.todo; }
-        if (w) { w.textContent = d.waiting ? '等妳 ' + d.waiting : ''; w.hidden = !d.waiting; }
+        if (w) { w.innerHTML = d.waiting ? '<span class="wkg-n-word">等妳 </span>' + (+d.waiting || 0) : ''; w.hidden = !d.waiting; }
+    }
+
+    // ── 單號：她寫給丹的每一句拿一個號，丹在忙就排著，閒下來照號一次收 ──
+    const TK_TXT = { wait: '排隊中', doing: '在做', done: '好了', seen: '看過了' };
+    const TK_ICON = { wait: 'fa-ticket', doing: 'fa-circle-half-stroke', done: 'fa-circle-check', seen: 'fa-circle-check' };
+    function _tkOpen() { return Object.values(_tks).filter(t => t.state === 'wait' || t.state === 'doing').sort((a, b) => a.at - b.at); }
+    function _tkNos(list) { return list.map(t => t.no).join('、') + ' 號'; }
+    function _tkTag(t) { return '<span class="wkg-tk is-' + _esc(t.state) + '"><i class="fa-solid ' + (TK_ICON[t.state] || TK_ICON.wait) + '"></i>' + _esc(t.no) + ' 號・' + _esc(TK_TXT[t.state] || '') + '</span>'; }
+    function _tkBar() {
+        const open = _tkOpen(), now = open.filter(t => t.state === 'doing'), wait = open.filter(t => t.state === 'wait');
+        if (!open.length) return '';
+        return '<button type="button" class="wkg-tkbar" data-tk-list>' + _face('dan') + '<span>' + [now.length ? '在做 ' + _tkNos(now) : '', wait.length ? '排著 ' + _tkNos(wait) : ''].filter(Boolean).join('　') + '</span><i class="fa-solid fa-chevron-right"></i></button>';
+    }
+    // 泡泡上的號跟著變：她那則標排到哪、丹回的那則標回的是幾號；拿回去的那句從群裡收掉
+    function _paintTickets(list) {
+        _tks = {};
+        (list || []).forEach(t => { _tks[t.id] = t; });
+        const box = _q('.wkg-stream');
+        if (!box) return;
+        const back = {};
+        Object.values(_tks).forEach(t => { if (t.state === 'done' && t.re) (back[t.re] = back[t.re] || []).push(t); });
+        box.querySelectorAll('.wkg-msg[data-id]').forEach(el => {
+            const t = _tks[el.dataset.id], b = back[el.dataset.id], hdr = el.querySelector('.wkg-hdr');
+            if (!hdr || (!t && !b)) return;
+            if (t && t.state === 'back') { el.remove(); return; }
+            const h = t ? _tkTag(t) : '<span class="wkg-tk is-back-to">回 ' + _esc(_tkNos(b.sort((x, y) => x.at - y.at))) + '</span>';
+            const sig = h + (t && t.can ? '+' : '');
+            if (el.dataset.tk === sig) return;
+            el.dataset.tk = sig;
+            const old = hdr.querySelector('.wkg-tk'); if (old) old.remove();
+            const at = hdr.querySelector('.wkg-hdr-at');
+            if (at) at.insertAdjacentHTML('beforebegin', h); else hdr.insertAdjacentHTML('beforeend', h);
+            const btn = el.querySelector('.wkg-tk-back');
+            if (t && t.can) { if (!btn) el.insertAdjacentHTML('beforeend', '<button type="button" class="wkg-tk-back" data-tk-back="' + _esc(t.id) + '"><i class="fa-solid fa-rotate-left"></i>拿回來改</button>'); }
+            else if (btn) btn.remove();
+        });
+        _msgs = _msgs.filter(m => !(_tks[m.id] && _tks[m.id].state === 'back'));
+        const inp = _q('.wkg-input'); if (inp) inp.placeholder = _sayHint();
+    }
+    // 第二層：還沒做完的照號排，下面是今天做好的
+    function _tkListHtml() {
+        const txt = (t) => t.text || String((_msgs.find(m => m.id === t.id) || {}).text || '').replace(/\s+/g, ' ').slice(0, 120);
+        const row = (t) => '<div class="wkg-tkrow is-' + _esc(t.state) + '"><button type="button" class="wkg-tkrow-main" data-tk-go="' + _esc(t.re || t.id) + '"><b>' + _esc(t.no) + '</b><span><small>' + _clock(t.at) + '・' + _esc(TK_TXT[t.state]) + '</small><span>' + _esc(txt(t) || '（只有圖）') + '</span></span></button>'
+            + (t.can ? '<button type="button" class="wkg-tk-back" data-tk-back="' + _esc(t.id) + '"><i class="fa-solid fa-rotate-left"></i>拿回來改</button>' : '') + '</div>';
+        const open = _tkOpen(), today = _dayKey(Date.now());
+        const done = Object.values(_tks).filter(t => (t.state === 'done' || t.state === 'seen') && _dayKey(t.at) === today && _msgs.some(m => m.id === t.id)).sort((a, b) => b.at - a.at);
+        return '<div class="wkg-tklist">' + (open.length ? '<h4>還沒做完</h4>' + open.map(row).join('') : _note('現在沒有排著的')) + (done.length ? '<h4>今天做好的</h4>' + done.map(row).join('') : '') + '</div>';
+    }
+    function _openTickets() { _openLayer('排隊單', _tkListHtml()); }
+    function _tkRepaintList() {
+        const el = _q('.wkg-layer-body .wkg-tklist');
+        if (el && !_q('.wkg-layer').hidden) { const h = _tkListHtml(); if (el.outerHTML !== h) el.outerHTML = h; }
+    }
+    function _tkGo(id) {
+        const el = _q('.wkg-stream .wkg-msg[data-id="' + id + '"]');
+        _closeLayer();
+        if (!el) { _toast('這句比較早，要往上翻'); return; }
+        el.scrollIntoView({ block: 'center' });
+        el.classList.remove('is-flash'); void el.offsetWidth; el.classList.add('is-flash');
+    }
+    async function _tkBack(id) {
+        const box = _q('.wkg-input');
+        if (_tkBusy || !box) return;
+        if (box.value.trim() || _picks.length) { _toast('輸入框裡還有字，先送出或清掉再拿'); return; }
+        _tkBusy = true;
+        try {
+            const r = await _post({ takeback: id });
+            if (r && r.error) throw new Error(r.error);
+            if (!_q('.wkg-layer').hidden) _closeLayer();
+            const dan = _q('.wkg-to-btn[data-to="dan"]'); if (dan && _to !== 'dan') dan.click();
+            box.value = r.text || ''; _grow(box);
+            for (const n of (r.imgs || [])) { try { _picks.push({ url: await _readUrl(await (await fetch(await _upUrl(n))).blob()) }); } catch (_) { _toast('有一張圖沒拿回來'); } }
+            _paintPicks();
+            if (_tks[id]) { _tks[id].state = 'back'; _tks[id].can = false; }
+            _paintTickets(Object.values(_tks));
+            if (!_tkOpen().length) { _waitFor = null; _paintWaiting(); }
+            box.focus({ preventScroll: true });
+            _busy = false; await _pull(false);
+        } catch (e) { _toast(/^http|nobridge|Failed|Load/.test(String(e && e.message)) ? '沒拿回來：現在連不到電腦' : ((e && e.message) || '沒拿回來')); await _pull(false); }
+        finally { _tkBusy = false; }
     }
 
     // ── 對話 ─────────────────────────────────────────────
@@ -437,10 +520,12 @@
             _plan = d.plan || null; _doing = d.doing || [];
             // 電腦說她寫給丹的那句還沒被回：等的泡泡留著（重開這頁、等超過二十分鐘也一樣），除非她後來在等別人
             if (_plan && (!_waitFor || (_waitFor.who === 'dan' && _waitFor.at < _plan.asked))) _waitFor = { who: 'dan', at: _plan.asked };
+            _tks = {}; (d.tickets || []).forEach(t => { _tks[t.id] = t; });
             _paintPin(d); _paintCounts(d); _paintOut(d.out);
             _asks = {}; (d.asks || []).forEach(id => { _asks[id] = 1; });
             if (first) _paintStream(null); else if (fresh.length) _paintStream(fresh); else _paintWaiting();
             _paintAsks(d.asks);
+            _paintTickets(d.tickets); _tkRepaintList();
         } catch (e) {
             if (first) {
                 const box = _q('.wkg-stream'), pin = _q('.wkg-pin');
@@ -489,7 +574,13 @@
             if (window.AUI && window.AUI.toast) window.AUI.toast(why); else alert(why);
         } finally { btn.disabled = false; }
     }
-    function _grow(box) { box.style.height = 'auto'; box.style.height = Math.min(120, box.scrollHeight) + 'px'; }
+    // 打到一半的字留著：關掉這頁、重整、連不到電腦，回來都還在；送出去才清
+    const DRAFT_KEY = 'ccr_wkg_draft';
+    function _draft(v) {
+        try { if (v == null) return localStorage.getItem(DRAFT_KEY) || ''; if (v.trim()) localStorage.setItem(DRAFT_KEY, v); else localStorage.removeItem(DRAFT_KEY); } catch (_) {}
+        return '';
+    }
+    function _grow(box) { _draft(box.value); box.style.height = 'auto'; box.style.height = Math.min(120, box.scrollHeight + box.offsetHeight - box.clientHeight) + 'px'; }   // 加上框的粗細，不然少兩三 px 會冒捲軸
 
     // ── 貼圖：貼上或選檔 → 太大的先縮 → 排在輸入框上面那一排，跟這句一起送；電腦存成檔，收的人照路徑打開 ──
     function _toast(t) { if (window.AUI && window.AUI.toast) window.AUI.toast(t); }
@@ -1063,6 +1154,11 @@
             if (im) { if (!im.disabled) _openImg(im.dataset.img); return; }
             const chip = e.target.closest('.wkg-chip');
             if (chip) { if (chip.dataset.proj) _todoProj = chip.dataset.proj; else _todoWho = chip.dataset.who; _paintTodo(); return; }
+            const tb = e.target.closest('[data-tk-back]');
+            if (tb) { _tkBack(tb.dataset.tkBack); return; }
+            if (e.target.closest('[data-tk-list]')) { _openTickets(); return; }
+            const tg = e.target.closest('[data-tk-go]');
+            if (tg) { _tkGo(tg.dataset.tkGo); return; }
             const td = e.target.closest('[data-todo]');
             if (td) { _openTodo(td.dataset.todo); return; }
             const ref = e.target.closest('.wkg-ref');
@@ -1121,6 +1217,8 @@
             _showStop(); _shows = null; _board = null; _showAt = -1; _quota = null; _quotaAt = 0; _quotaBusy = false; _asks = {}; _out = {};
             _picks = []; _upDrop();
             _bind();
+            const box = _q('.wkg-input'), kept = _draft();
+            if (box && kept) { box.value = kept; _grow(box); }
             _pull(true).then(_tick);
         },
         // 測試用：現在畫面上有幾則、在等誰；不等計時器馬上拉一次
