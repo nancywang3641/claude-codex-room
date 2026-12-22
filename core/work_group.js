@@ -2,7 +2,7 @@
 // core/work_group.js — 宿舍「工作群」（2026-12-20，window.WorkGroup）
 //
 // 電腦上工作檯的手機版：專案的丹、阿洛、Nova 之間講的話排成一條對話，上面釘著正在跑的派工單，
-// 另外兩頁是待辦和進度地圖。資料全在她電腦上，這頁只跟橋要（cc-bridge work_group.py，GET/POST /v1/work）。
+// 另外幾頁是討論（core/work_talk.js）、待辦、進度地圖、展示、額度。資料全在她電腦上，這頁只跟橋要（cc-bridge work_group.py，GET/POST /v1/work）。
 // 入口：宿舍一樓公共區的小木牌「工作群」（dorm.js data-panel="work"），開在主窗的子面板（chat_window.js openSubPanel）。
 //
 // 樣子：泡泡、名字列直接用群聊那套 class（cg-bubble-wrap／cg-bubble-hdr／cg-bubble），木牌顏色用宿舍那組 --dm-*；
@@ -43,6 +43,7 @@
     let _shows = null, _board = null, _showAt = -1, _showUrls = {}, _showImgs = {}, _showTimer = 0, _showSeq = 0, _quota = null, _quotaAt = 0, _quotaBusy = false, _asks = {};
     let _plan = null, _doing = [];   // 等回覆時看得到做到哪：丹這一輪的步驟（橋從主窗的紀錄讀的）、阿洛和 Nova 剛做的那一步
     let _tks = {}, _tkBusy = false;   // 她寫給丹的每一句都有號：id → { no, state: wait｜doing｜done｜seen｜back, re 回覆那則, can 拿得回來 }（橋一起帶來）
+    let _talk = null;   // 「討論」頁（core/work_talk.js），每次開這頁建一份
     let _picks = [], _upUrls = {}, _upSeq = 0;   // 要跟這句一起送的圖（data: 網址）；動態裡她貼過的圖（檔名 → blob 網址）
     const PICK_MAX = 4, PICK_SIDE = 1600, PICK_KEEP = 1200000;   // 一句最多幾張；長邊超過就縮；小於這麼大的原檔照送
     const PROJ_NAME = { Mypets: '小人' };   // 待辦小工具照資料夾取的名字，換成看得懂的
@@ -134,6 +135,7 @@
             + '<div class="wkg-pin" aria-live="polite">' + _pinGhost() + '</div>'
             + '<div class="wkg-tabs" role="tablist">'
             +   '<button type="button" class="wkg-tab is-on" role="tab" data-tab="chat"><span>群聊</span></button>'
+            +   '<button type="button" class="wkg-tab" role="tab" data-tab="talk"><span>討論</span><b class="wkg-n wkg-n-hot" data-n="talk" hidden></b></button>'
             +   '<button type="button" class="wkg-tab" role="tab" data-tab="todo"><span>待辦</span><b class="wkg-n" data-n="todo" hidden></b></button>'
             +   '<button type="button" class="wkg-tab" role="tab" data-tab="map"><span>進度</span><b class="wkg-n wkg-n-hot" data-n="wait" hidden></b></button>'
             +   '<button type="button" class="wkg-tab" role="tab" data-tab="show"><span>展示</span></button>'
@@ -153,6 +155,7 @@
             +     '<button type="button" class="wkg-send" title="送出" aria-label="送出"><i class="fa-solid fa-paper-plane"></i></button></div>'
             +   '</div>'
             + '</div>'
+            + '<div class="wkg-pane wkg-pane-talk" data-pane="talk" hidden></div>'
             + '<div class="wkg-pane wkg-pane-todo" data-pane="todo" hidden></div>'
             + '<div class="wkg-pane wkg-pane-map" data-pane="map" hidden></div>'
             + '<div class="wkg-pane wkg-pane-show" data-pane="show" hidden></div>'
@@ -213,7 +216,8 @@
         pin.innerHTML = h;
     }
     function _paintCounts(d) {
-        const t = _q('[data-n="todo"]'), w = _q('[data-n="wait"]');
+        const t = _q('[data-n="todo"]'), w = _q('[data-n="wait"]'), k = _q('[data-n="talk"]');
+        if (k) { k.textContent = d.talks || ''; k.hidden = !d.talks; }
         if (t) { t.textContent = d.todo || ''; t.hidden = !d.todo; }
         if (w) { w.innerHTML = d.waiting ? '<span class="wkg-n-word">等妳 </span>' + (+d.waiting || 0) : ''; w.hidden = !d.waiting; }
     }
@@ -456,6 +460,7 @@
         }
         _paintWaiting();
     }
+    function _seek() { return (window.AureliaSeek && typeof window.AureliaSeek.html === 'function') ? window.AureliaSeek.html('tiny') : '<span class="wkg-dots"><i></i><i></i><i></i></span>'; }
     function _paintWaiting() {
         const box = _q('.wkg-stream');
         if (!box) return;
@@ -463,7 +468,7 @@
         if (!_waitFor) { if (old) old.remove(); return; }
         if (old && old.dataset.who !== _waitFor.who) old.remove();
         else if (old) { _paintPlan(box); return; }
-        const seek = (window.AureliaSeek && typeof window.AureliaSeek.html === 'function') ? window.AureliaSeek.html('tiny') : '<span class="wkg-dots"><i></i><i></i><i></i></span>';
+        const seek = _seek();
         box.insertAdjacentHTML('beforeend', '<div class="cg-bubble-wrap cg-from-' + WHO[_waitFor.who].css + ' wkg-msg wkg-waiting" data-who="' + _waitFor.who + '">'
             + '<div class="cg-bubble-hdr cg-hdr-' + WHO[_waitFor.who].css + ' wkg-hdr">' + _face(_waitFor.who) + '<span class="cg-hdr-name">' + WHO[_waitFor.who].name + '</span></div>'
             + '<div class="cg-bubble cg-from-' + WHO[_waitFor.who].css + ' wkg-wait-bubble">' + seek + '<div class="wkg-plan" hidden></div></div></div>');
@@ -687,6 +692,7 @@
         _layerFoot('');
         if (_todoOpen) { _todoOpen = null; if (_tab === 'todo') _paintTodo(); }
         if (_board || _showTimer) { _showStop(); _board = null; _showAt = -1; }
+        if (_talk) _talk.closed();
         const CW = window.ChatWindow;
         if (CW && CW.setSubPanelHead) CW.setSubPanelHead('', null);
     }
@@ -1122,12 +1128,22 @@
         else if (window.AUI && window.AUI.toast) window.AUI.toast('沒更新到：' + why);
     }
 
+    // 「討論」頁借用的東西：連橋、泡泡的畫法、第二層
+    function _talkCtx() {
+        return {
+            get: _get, post: _post, esc: _esc, rich: _rich, face: _face, clock: _clock, dayText: _dayText, ago: _ago, toast: _toast, whyText: _whyText, WHO: WHO,
+            note: _note, listGhost: _listGhost, seek: _seek, linkRefs: _linkRefs, openLayer: _openLayer, q: _q,
+            tab: () => _tab, alive: () => !!(_root && _root.isConnected), layerOn: () => { const l = _q('.wkg-layer'); return !!l && !l.hidden; },
+        };
+    }
+
     // ── 換分頁、綁事件 ───────────────────────────────────
     function _show(tab) {
         _tab = tab;
         _root.querySelectorAll('.wkg-tab').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('is-on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
         _root.querySelectorAll('.wkg-pane').forEach(p => { p.hidden = p.dataset.pane !== tab; });
-        if (tab === 'todo') _loadTodo();
+        if (tab === 'talk') { if (_talk) _talk.load(); }
+        else if (tab === 'todo') _loadTodo();
         else if (tab === 'map') _loadMap();
         else if (tab === 'show') _loadShows();
         else if (tab === 'quota') _loadQuota();
@@ -1137,6 +1153,7 @@
         _root.addEventListener('click', (e) => {
             const tab = e.target.closest('.wkg-tab');
             if (tab) { _show(tab.dataset.tab); return; }
+            if (_talk && _talk.click(e.target)) return;
             const more = e.target.closest('[data-more]');
             if (more) { _openFull(more.dataset.more); return; }
             const to = e.target.closest('.wkg-to-btn');
@@ -1216,6 +1233,8 @@
             _tab = 'chat'; _msgs = []; _last = 0; _waitFor = null; _plan = null; _doing = []; _todo = null; _todoOpen = null; _map = null; _busy = false;
             _showStop(); _shows = null; _board = null; _showAt = -1; _quota = null; _quotaAt = 0; _quotaBusy = false; _asks = {}; _out = {};
             _picks = []; _upDrop();
+            if (_talk) _talk.stop();
+            _talk = window.WorkTalk ? window.WorkTalk.create(_talkCtx()) : null;
             _bind();
             const box = _q('.wkg-input'), kept = _draft();
             if (box && kept) { box.value = kept; _grow(box); }
