@@ -226,6 +226,7 @@ ${withOthers}
         if (!window.OS_SETTINGS || typeof window.OS_SETTINGS.getClaudeRoomConfig !== 'function') {
             return null;
         }
+        _upgradePicks();
         const c = window.OS_SETTINGS.getClaudeRoomConfig();
         // 新版：從 presets 找 active；舊版（endpoint slot 或單一 url/key）走 getActiveClaudeEndpoint
         let activePreset = null;
@@ -374,6 +375,7 @@ ${withOthers}
 
     /** 全部住戶（第一次呼叫會把內建四位寫進設定） */
     ClaudeTerminal.listResidents = function() {
+        _upgradePicks();
         const cfg = _cfgRead();
         const raw = (cfg && Array.isArray(cfg.residents)) ? cfg.residents : null;
         if (!raw) {
@@ -551,6 +553,40 @@ ${withOthers}
         const id = ClaudeTerminal.residentModelId(rid);
         return v[0] + ((id || v[1]) ? '，' + (id || v[1]) : '');
     };
+
+    /**
+     * 出新模型時把「丹／阿洛選的那顆」往上換一次。選了哪顆存在每台裝置自己的設定裡，只加清單不會動到它。
+     * 一列只換一次（記在 cfg.modelUps）：換完之後在選單改挑舊的，不會再被換回來。
+     * 其他住戶不動。出下一代＝加一列。
+     */
+    const MODEL_UPS = [
+        { key: 'dan:opus-5-6',    who: 'dan',  from: ['claude-opus-5-5', 'claude-opus-5'], to: 'claude-opus-5-6' },
+        { key: 'aluo:6.3-astra',  who: 'aluo', from: ['gpt-6-sol', 'gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.2-astra'], to: 'gpt-6.3-astra' },
+    ];
+    let _upsRan = false;   // 一頁只看一次
+    function _upgradePicks() {
+        if (_upsRan) return;
+        const cfg = _cfgRead();
+        const OS = window.OS_SETTINGS;
+        if (!cfg || !OS || typeof OS.saveClaudeRoomConfig !== 'function') return;
+        _upsRan = true;
+        const done = Object.assign({}, cfg.modelUps || {});
+        const todo = MODEL_UPS.filter(u => !done[u.key]);
+        if (!todo.length) return;
+        todo.forEach(u => {
+            done[u.key] = 1;
+            if (u.who === 'aluo') {
+                const cur = (cfg.providerModels && cfg.providerModels.codex) || '';
+                if (u.from.indexOf(cur) >= 0) cfg.providerModels = Object.assign({}, cfg.providerModels, { codex: u.to });
+            } else {
+                // 沒自己挑過的吃共用那格：只替他自己記一筆，共用那格不動（別的住戶也在用）
+                const cur = (cfg.residentModels && cfg.residentModels[u.who]) || _modelFor(cfg, 'claude');
+                if (u.from.indexOf(cur) >= 0) cfg.residentModels = Object.assign({}, cfg.residentModels, { [u.who]: u.to });
+            }
+        });
+        cfg.modelUps = done;
+        OS.saveClaudeRoomConfig(cfg);
+    }
 
     /**
      * 醒來跟聊天用同一顆（10-04：以前醒來那通沒跟聊天室的模型對齊，全部走同一個預設模型）。

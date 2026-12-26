@@ -107,10 +107,13 @@
     // 照 Claude 官方 app 的選單（2026-09-28 的版本）：前四個是現行，後面是「More models」裡的舊版。
     // 舊的都留著——既有存檔或鎖了模型的住戶（天天鎖 4.6）選的是它們，拿掉的話 label 會退成裸 id。
     const CLAUDE_MODELS = [
-        { id: 'claude-opus-5-5',           label: 'Opus 5.5'      },
+        { id: 'claude-opus-5-6',           label: 'Opus 5.6'      },   // 12-26 加，連同 Sonnet 5.6、Haiku 5.5
         { id: 'claude-fable-5-2',          label: 'Fable 5.2 ⭐'  },   // 11-10 加
-        { id: 'claude-sonnet-5',           label: 'Sonnet 5'      },
-        { id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5'     },
+        { id: 'claude-sonnet-5-6',         label: 'Sonnet 5.6'    },
+        { id: 'claude-haiku-5-5',          label: 'Haiku 5.5'     },
+        { id: 'claude-opus-5-5',           label: 'Opus 5.5(舊)'  },
+        { id: 'claude-sonnet-5',           label: 'Sonnet 5(舊)'  },
+        { id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5(舊)' },
         { id: 'claude-fable-5-1',          label: 'Fable 5.1(舊)' },   // 還在服務；沒挑過模型的住戶預設仍是它（_getProviderModel）
         { id: 'claude-opus-5',             label: 'Opus 5(舊)'    },
         { id: 'claude-fable-5',            label: 'Fable 5(舊)'   },
@@ -120,13 +123,14 @@
         { id: 'claude-sonnet-4-6',         label: 'Sonnet 4.6(舊)' },
     ];
     // Codex CLI 走 ~/.codex/config.toml 決定預設主模型,也接受 --model 字串 hint。
-    // 清單照 ~/.codex/models_cache.json 列出來的（12-01：6.2 系列、6.1 系列、6 系列、5.6 系列），跟 Codex App 的選單一樣。
+    // 清單照 ~/.codex/models_cache.json 列出來的（12-26：多 6.3 Astra，6.2 Astra 變舊版），跟 Codex App 的選單一樣。
     // 舊的留著標「(舊)」：選過它的住戶 label 才不會退成裸 id。Astra 照用量算得重，標出來。
     // 如果跑時報 "model not found" → 回 picker 選「預設」交給 config.toml；命令列 codex 太舊也會認不得新模型。
     const CODEX_MODELS = [
         { id: '',               label: '預設(走 ~/.codex/config.toml)⭐' },
+        { id: 'gpt-6.3-astra',  label: 'GPT-6.3 Astra(最強,吃額度)' },
         { id: 'gpt-6.2-sol',    label: 'GPT-6.2 Sol' },
-        { id: 'gpt-6.2-astra',  label: 'GPT-6.2 Astra(吃額度)' },
+        { id: 'gpt-6.2-astra',  label: 'GPT-6.2 Astra(舊)' },
         { id: 'gpt-6.1-terra',  label: 'GPT-6.1 Terra(看圖強)' },
         { id: 'gpt-6-luna',     label: 'GPT-6 Luna(快、便宜)' },
         { id: 'gpt-6.1-sol',    label: 'GPT-6.1 Sol(舊)' },
